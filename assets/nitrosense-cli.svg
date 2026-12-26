@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 384" width="384" height="384">
+  <title>NitroSense CLI</title>
+  <path fill="#000" d="M72 0 H312 A72 72 0 0 1 384 72 V312 A72 72 0 0 1 312 384 H72 A72 72 0 0 1 0 312 V72 A72 72 0 0 1 72 0 Z"/>
+  <path fill="#fff" d="M132 37 L218 158 L251 75 L252 252 Q252 261 248 268 L197 347 L197 214 Q197 207 193 201 L170 164 L169 251 L135 219 Q132 217 132 211 Z"/>
+</svg>
