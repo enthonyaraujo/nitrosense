@@ -83,7 +83,7 @@ class Setup {
             var options = verify ? " -KeepStartup -DesktopShortcut" : ChooseAction();
             if (options == null) return 0;
             Directory.CreateDirectory(dir);
-            foreach (var name in new[] { "nitrosense.exe", "install.ps1" }) {
+            foreach (var name in new[] { "nitrosense.exe", "nitrosense-login.exe", "install.ps1" }) {
                 using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
                 using (var output = File.Open(Path.Combine(dir, name), FileMode.CreateNew))
                     input.CopyTo(output);
@@ -93,14 +93,15 @@ class Setup {
 
             // Exercise upgrade and removal inside the same temporary profile.
             var exe = Path.Combine(dir, "npm", "nitrosense.exe");
+            var launcher = Path.Combine(dir, "npm", "nitrosense-login.exe");
             var marker = Path.Combine(dir, "npm", "nitrosense-cli.install.json");
             var link = Path.Combine(dir, "NitroSense CLI.lnk");
             Portuguese = true;
             if (Run(dir, " -KeepStartup", true) != 0 ||
                 File.ReadAllText(Path.Combine(dir, "NitroSense-CLI", "preferences", "language.txt")).Trim() != "pt-BR" ||
-                !File.Exists(exe) || !File.Exists(marker) || !File.Exists(link)) return 1;
+                !File.Exists(exe) || !File.Exists(launcher) || !File.Exists(marker) || !File.Exists(link)) return 1;
             if (Run(dir, " -Remove", true) != 0 ||
-                File.Exists(exe) || File.Exists(marker) || File.Exists(link)) return 1;
+                File.Exists(exe) || File.Exists(launcher) || File.Exists(marker) || File.Exists(link)) return 1;
             Console.WriteLine(Text("Verification complete.", "Verificação concluída."));
             return 0;
         } catch (Exception e) {
