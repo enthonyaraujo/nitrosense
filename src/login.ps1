@@ -8,10 +8,17 @@ $file = Join-Path $folder 'NitroSense CLI - Restore.lnk'
 $label = 'NitroSense CLI - restore saved mode and fans at sign-in'
 $target = $env:NITROSENSE_LOGIN_EXE
 $arguments = '--login'
+$launcher = Join-Path (Split-Path -Parent $target) 'nitrosense-login.exe'
+# A standalone portable CLI still supports the original shortcut.
+if ((Split-Path -Leaf $target) -eq 'nitrosense.exe' -and (Test-Path -LiteralPath $launcher -PathType Leaf)) {
+    $target = $launcher
+    $arguments = ''
+}
 $shell = New-Object -ComObject WScript.Shell
 if (Test-Path -LiteralPath $file) {
     $old = $shell.CreateShortcut($file)
-    if ($old.Description -ne $label -or $old.Arguments -notin 'persist apply','--login') {
+    $silent = (Split-Path -Leaf $old.TargetPath) -eq 'nitrosense-login.exe' -and !$old.Arguments
+    if ($old.Description -ne $label -or (!$silent -and $old.Arguments -notin 'persist apply','--login')) {
         throw 'An unrelated shortcut uses the same name. No changes made.'
     }
 }

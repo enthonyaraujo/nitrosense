@@ -71,6 +71,8 @@ Ao aplicar modos, ventoinhas ou preferências salvas, o CLI inicia uma instânci
 
 Use `persist save` para salvar o modo e as ventoinhas atuais e `persist apply` para restaurar a fonte atual. Para restaurar ao entrar no Windows, escolha essa opção no instalador ou use `persist enable`. O Windows pode pedir permissão de administrador. `persist disable` remove o atalho e mantém as preferências. `startup` gerencia apenas tarefas antigas da interface gráfica da Acer.
 
+Na instalação pelo Setup, o atalho usa `nitrosense-login.exe` para restaurar as preferências sem abrir o console. O iniciador encerra após a chamada. O processo `nitrosense.exe --power-worker` permanece em segundo plano aguardando os eventos do Windows. Na versão portátil, mantenha os dois executáveis juntos e execute `nitrosense persist enable` para atualizar o atalho. Sem o iniciador, o atalho tradicional pode exibir uma janela breve.
+
 ## Compilação e validação
 
 Ao compilar do zero com Rust para `x86_64-pc-windows-gnu`, confira se as ferramentas do MinGW-w64, incluindo `dlltool.exe` e o montador `as.exe`, estão no `PATH`. O instalador pré-compilado dispensa essas ferramentas. Veja os [resultados da auditoria da 0.4.0](docs/auditoria-0.4.0.md).
@@ -80,4 +82,4 @@ cargo test --locked
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -BuildSetup
 ~~~
 
-O instalador é verificado em um perfil temporário. O [relatório de validação](docs/investigacao-anv15-51.md) descreve o que foi testado no notebook e as verificações pendentes.
+O instalador é verificado em um perfil temporário. Consulte os [testes físicos da 0.4.0](docs/testes-fisicos-0.4.0.md) e a [investigação inicial do ANV15-51](docs/investigacao-anv15-51.md).

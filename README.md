@@ -71,6 +71,8 @@ Applying a mode, fans or saved preferences starts one background instance of `ni
 
 Use `persist save` to snapshot the current mode and fans and `persist apply` to restore the active source. For login restore, opt in during setup or run `persist enable`. Windows may request administrator approval. `persist disable` removes the shortcut and keeps preferences. The legacy `startup` commands manage only Acer GUI startup tasks.
 
+Setup uses `nitrosense-login.exe` to restore preferences without opening a console. The launcher exits after the call. The `nitrosense.exe --power-worker` process stays in the background waiting for Windows events. For portable use, keep both executables together and run `nitrosense persist enable` to update the shortcut. Without the launcher, the original shortcut may briefly display a window.
+
 ## Build and verify
 
 For a clean build with Rust targeting `x86_64-pc-windows-gnu`, check that the MinGW-w64 tools, including `dlltool.exe` and the assembler `as.exe`, are on `PATH`. The prebuilt installer does not require them. See the [0.4.0 audit results in Portuguese](docs/auditoria-0.4.0.md).
@@ -80,4 +82,4 @@ cargo test --locked
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -BuildSetup
 ~~~
 
-The build verifies the installer in a temporary profile. See the [validation report in Portuguese](docs/investigacao-anv15-51.md) for device tests and limitations.
+The build verifies the installer in a temporary profile. See the [0.4.0 hardware tests](docs/testes-fisicos-0.4.0.md) and the [original ANV15-51 investigation](docs/investigacao-anv15-51.md), both in Portuguese.

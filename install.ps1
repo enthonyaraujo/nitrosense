@@ -65,6 +65,7 @@ function Build-NitroCli {
     Invoke-Checked $cargo @('build','--release','--locked','--target-dir',$target)
     New-Item -ItemType Directory -Path 'dist' -Force | Out-Null
     Copy-Item -LiteralPath "$target\release\nitrosense.exe" -Destination 'dist\nitrosense.exe' -Force
+    Copy-Item -LiteralPath "$target\release\nitrosense-login.exe" -Destination 'dist\nitrosense-login.exe' -Force
     & "$PSScriptRoot\embed-icon.ps1" -Executable 'dist\nitrosense.exe'
 }
 $restartMonitor = $false
@@ -77,14 +78,20 @@ try {
         $output = '.\dist\NitroSense-CLI-Setup.exe'
         Invoke-Checked $compiler @('/nologo','/codepage:65001','/optimize+','/platform:x64',
             "/out:$output",'/win32icon:assets\nitrosense-cli.ico',
-            '/resource:dist\nitrosense.exe,nitrosense.exe','/resource:install.ps1,install.ps1','Setup.cs')
+            '/resource:dist\nitrosense.exe,nitrosense.exe','/resource:dist\nitrosense-login.exe,nitrosense-login.exe',
+            '/resource:install.ps1,install.ps1','Setup.cs')
         Invoke-Checked $output @('--verify')
         return
     }
     $dir = Join-Path $env:APPDATA 'npm'
     $exe = Join-Path $dir 'nitrosense.exe'
     $marker = Join-Path $dir 'nitrosense-cli.install.json'
-    $oldHash = if (Test-Path -LiteralPath $marker) { (Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json).sha256 }
+    $launcher = Join-Path $dir 'nitrosense-login.exe'
+    $previous = if (Test-Path -LiteralPath $marker) { Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json }
+    $oldHash = $previous.sha256
+    if ((Test-Path -LiteralPath $launcher) -and (Get-FileHash -LiteralPath $launcher).Hash -ne $previous.loginSha256) {
+        throw (Get-SetupText "Unmanaged file at $launcher" "O instalador não reconhece o arquivo em $launcher")
+    }
     $installed = Test-Path -LiteralPath $exe -PathType Leaf
     if ($installed -and (Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) {
         throw (Get-SetupText "Unmanaged file at $exe" "O instalador não reconhece o arquivo em $exe")
@@ -122,6 +129,8 @@ try {
         $login = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\NitroSense CLI - Restore.lnk'
         Remove-NitroShortcut $login $exe '--login'
         Remove-NitroShortcut $login $exe 'persist apply'
+        Remove-NitroShortcut $login $launcher ''
+        if (Test-Path -LiteralPath $launcher) { Remove-Item -LiteralPath $launcher }
         if ($DesktopDirectory) { Remove-NitroShortcut (Join-Path $DesktopDirectory 'NitroSense CLI.lnk') $exe 'tui' }
         # The npm directory and its PATH entry are shared with other commands.
         Remove-Item -LiteralPath $exe
@@ -140,7 +149,11 @@ try {
     $hash = (Get-FileHash $src).Hash
     Copy-Item -LiteralPath $src -Destination $exe -Force
     if ((Get-FileHash $exe).Hash -ne $hash) { throw (Get-SetupText 'Copy verification failed.' 'Falha ao verificar a cópia.') }
-    @{sha256=$hash} | ConvertTo-Json | Set-Content $marker -Encoding ASCII
+    $launcherSource = Join-Path (Split-Path -Parent $src) 'nitrosense-login.exe'
+    $loginHash = (Get-FileHash -LiteralPath $launcherSource).Hash
+    Copy-Item -LiteralPath $launcherSource -Destination $launcher -Force
+    if ((Get-FileHash -LiteralPath $launcher).Hash -ne $loginHash) { throw 'Login launcher verification failed.' }
+    @{sha256=$hash;loginSha256=$loginHash} | ConvertTo-Json | Set-Content $marker -Encoding ASCII
     Invoke-Checked $exe @('--version')
     Invoke-Checked $exe @('--help') | Out-Null
     $legacy = Join-Path $dir 'nitrosense.cmd'
@@ -165,7 +178,7 @@ try {
     }
     if ($control -and $KeepStartup -and $installed -and (Test-Path -LiteralPath $login)) {
         $link = (New-Object -ComObject WScript.Shell).CreateShortcut($login)
-        if ($link.TargetPath -eq $exe -and $link.Arguments -eq 'persist apply') {
+        if ($link.TargetPath -eq $exe -and $link.Arguments -in 'persist apply','--login') {
             Invoke-Checked $exe @('persist','enable') | Out-Null
         }
     }
