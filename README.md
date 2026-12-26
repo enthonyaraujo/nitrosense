@@ -1,51 +1,51 @@
 # NitroSense CLI
 
-**English** · [Português do Brasil](README.pt-BR.md)
+**Português do Brasil** · [English](README.en.md)
 
-Version 0.4.0 identifies Acer Nitro laptops and enables hardware control through verified profiles. The Rust WMI/ACPI backend works without Node.js, the Acer SDK, the NitroSense app or its services. Windows PowerShell handles inventory, installation, shortcuts and legacy startup tasks.
+A versão 0.4.0 identifica notebooks Acer Nitro pelo terminal e aplica controles por perfil de hardware validado. Usa Rust e WMI/ACPI sem Node.js, SDK, aplicativo ou serviços do NitroSense. O Windows PowerShell atende ao inventário, à instalação, aos atalhos e às tarefas de inicialização.
 
-## Compatibility and setup
+## Compatibilidade e instalação
 
-### Supported models and hardware tests
+### Modelos suportados e testes físicos
 
-Version 0.4.0 for Windows x64 offers hardware controls on four Nitro V 15 models. Each feature depends on hardware and firmware checks.
+A versão 0.4.0 para Windows x64 oferece controles de hardware em quatro modelos Nitro V 15. A disponibilidade de cada recurso depende das verificações de hardware e firmware.
 
-| Model | Board and BIOS | Support | Tested on hardware |
+| Modelo | Placa e BIOS | Suporte | Teste físico |
 |---|---|---|---|
-| **ANV15-51** | Sportage_RTH, V1.60 | Full | ✅ [RTX 3050 Laptop 6 GB](docs/testes-fisicos-0.4.0.md) |
-| ANV15-51 | Sportage_RTH, other V1.xx and V2.xx revisions | Experimental | Pending |
-| ANV15-41 | V1.xx or V2.xx | Experimental | Pending |
-| ANV15-42 | V1.xx or V2.xx | Experimental | Pending |
-| ANV15-52 | V1.xx or V2.xx | Experimental | Pending |
-| Other 56 [catalog models](docs/nitrosense-models.csv) | — | Inventory only | — |
+| **ANV15-51** | Sportage_RTH, V1.60 | Completo | ✅ [RTX 3050 Laptop 6 GB](docs/testes-fisicos-0.4.0.md) |
+| ANV15-51 | Sportage_RTH, demais V1.xx e V2.xx | Experimental | Pendente |
+| ANV15-41 | V1.xx ou V2.xx | Experimental | Pendente |
+| ANV15-42 | V1.xx ou V2.xx | Experimental | Pendente |
+| ANV15-52 | V1.xx ou V2.xx | Experimental | Pendente |
+| Outros 56 modelos do [catálogo](docs/nitrosense-models.csv) | — | Somente diagnóstico | — |
 
-### Check compatibility and install
+### Como verificar e instalar
 
-- Use `nitrosense detect --json` to inspect hardware identity, PCI IDs, WMI instances and signatures. A `match` in `interfaceEvidence` confirms expected methods only. Firmware command semantics require independent testing. If `issues` reports restricted access, retry in an elevated terminal. See the [model investigation (Portuguese)](docs/compatibilidade-nitrosense.md).
-- Performance requires AC, an NVIDIA driver with NVML and one of the 12 documented PCI combinations. Only the RTX 3050 Laptop 6 GB (25AC/171E1025) has been tested on hardware. Other combinations are experimental.
-- Run `dist\NitroSense-CLI-Setup.exe` or use `dist\nitrosense.exe` directly. Use an administrator terminal for hardware commands. The dashboard and login shortcut may request Windows administrator approval.
-- Per-user installation keeps the existing `%APPDATA%\npm\nitrosense.exe` path for compatibility. Close the dashboard before upgrading or uninstalling. Setup stops the power monitor automatically and restarts it after an upgrade if it was running. Removal keeps saved preferences.
-- When available, a summary of the Acer scenarios is imported once into `%LOCALAPPDATA%\NitroSense-CLI\preferences\profiles.json`. Portable users should run `nitrosense profiles` before removing the Acer app. The active scenario is a snapshot. Use `status` for live settings.
+- Execute `nitrosense detect --json` para conferir identidade, IDs PCI, instâncias e assinaturas WMI. Em `interfaceEvidence`, `match` indica que os métodos esperados foram encontrados. Isso não comprova os códigos de firmware. Se `issues` indicar acesso limitado, repita em terminal elevado. Veja a [investigação dos modelos](docs/compatibilidade-nitrosense.md).
+- Desempenho exige tomada, driver NVIDIA com NVML e uma das 12 combinações PCI documentadas. A RTX 3050 Laptop 6 GB (25AC/171E1025) foi testada fisicamente. As demais combinações são experimentais.
+- Execute `dist\NitroSense-CLI-Setup.exe` ou use `dist\nitrosense.exe` diretamente. Para os comandos de hardware, abra um terminal como administrador. O painel e o atalho de login podem solicitar autorização pelo Windows.
+- A instalação por usuário mantém o caminho `%APPDATA%\npm\nitrosense.exe` para compatibilidade. Feche o painel antes de atualizar ou remover. O instalador para o monitor de energia automaticamente e o reinicia após a atualização se ele estava ativo. A remoção preserva as preferências.
+- A importação inicial copia o resumo dos cenários oficiais para `%LOCALAPPDATA%\NitroSense-CLI\preferences\profiles.json`, se disponível. Execute `nitrosense profiles` antes de remover o aplicativo da Acer se estiver usando o executável portátil. O comando exibe o cenário ativo no arquivo importado. Para consultar o estado real, use `status`.
 
-## Experimental Nitro V 15 controls
+## Controles básicos experimentais do Nitro V 15
 
-In an administrator terminal run `nitrosense detect --json` for metadata and `nitrosense v15-check --json` for a read-only firmware check. The latter reports the control profile, mode mask, temperatures, RPM and basic options for the current power source.
+Em um terminal de administrador, use `nitrosense detect --json` para inspecionar a identificação e `nitrosense v15-check --json` para testar as leituras sem alterar o firmware. O segundo comando informa o perfil, a máscara, temperaturas, RPM e opções básicas para a alimentação atual. Confira [os critérios e os testes](docs/compatibilidade-nitrosense.md#controles-experimentais-do-nitro-v-15).
 
-With `v15-basic`, use `status`, `rpm`, `hardware`, `mode quiet` or `mode performance` (AC), `mode balanced`, `mode eco` (battery), `fan auto`, `fan max` or `fan custom`. Every operation repeats the checks. Avoid running multiple controllers concurrently.
+Com `v15-basic`, use `status`, `rpm`, `hardware`, `mode quiet` ou `mode performance` (tomada), `mode balanced`, `mode eco` (bateria), `fan auto`, `fan max` ou `fan custom`. Cada operação repete as verificações. Evite controladores simultâneos.
 
-When both fans report positive RPM, `basicFans` includes `custom` and the dashboard enables **7** (CPU) and **8** (GPU). Adjust with **←/→** and press **Enter** to apply both. Use `nitrosense fan custom 4000 5000` for 4,000 CPU and 5,000 GPU RPM or `nitrosense fan custom 4000` for both. Targets are approximate, from 1,000 to 8,000 in steps of 1,000. Check `rpm`, `percent` and `withinTolerance` with `--json`. There is no continuous regulation. Run `nitrosense fan auto` to exit manual mode.
+Quando as duas ventoinhas indicam RPM positivo, `basicFans` inclui `custom` e o painel habilita **7** (CPU) e **8** (GPU). Ajuste com **←/→** e aplique ambas com **Enter**. Use `nitrosense fan custom 4000 5000` para pedir 4.000 RPM na CPU e 5.000 na GPU ou `nitrosense fan custom 4000` para ambas. As metas são aproximadas, de 1.000 a 8.000 em passos de 1.000. Confira `rpm`, `percent` e `withinTolerance` na resposta com `--json`. Não há regulação contínua. Volte ao automático com `nitrosense fan auto`.
 
-V15 saves mode and fans separately for **AC and battery**, scoped to the model and BIOS revision. On source changes and resume, the monitor checks the hardware and restores the active source's preferences. Manual fans use the confirmed percentages. Configure both sources again after a BIOS update.
+O V15 salva modo e ventoinhas separadamente para **tomada e bateria**, por modelo e versão da BIOS. Ao trocar de fonte ou retomar da suspensão, o monitor confere o hardware e restaura as preferências da fonte atual. As ventoinhas manuais recuperam os percentuais confirmados. Depois de atualizar a BIOS, configure as duas fontes novamente.
 
-For example, run `nitrosense mode performance` on AC and `nitrosense mode eco` on battery. Check both profiles with `nitrosense persist status`. Unplugging clears managed GPU offsets. Reconnecting restores Performance only if saved for AC and the GPU checks pass.
+Por exemplo, execute `nitrosense mode performance` na tomada e `nitrosense mode eco` na bateria. Confira os dois perfis com `nitrosense persist status`. Ao desconectar, o monitor remove os ajustes gerenciados da GPU. Ao reconectar, Desempenho só volta se estiver salvo para a tomada e as verificações da GPU passarem.
 
-Press **Tab** in the dashboard or run `nitrosense settings --json` to check each setting. Use `battery-limit` for the 80% charge cap, `backlight-timeout` for the 30-second keyboard timeout and `usb-charging` for power-off USB charging. Append `on` or `off` to change a setting, for example `nitrosense battery-limit on`.
+Pressione **Tab** no painel ou execute `nitrosense settings --json` para consultar cada ajuste. Use `battery-limit` para limitar a carga a 80%, `backlight-timeout` para apagar a iluminação após 30 segundos e `usb-charging` para alimentar a porta USB com o notebook desligado. Acrescente `on` ou `off` para alterar um ajuste. Por exemplo, `nitrosense battery-limit on`.
 
-Each option depends on its firmware interfaces and readings. The timeout requires a recognized single-zone keyboard. The CLI preserves brightness and the USB cutoff. In `v15-check --json`, see `deviceSettings`. An `error` indicates an unavailable setting and `writable: false` means read only. Other options remain independent. Additional variants still need physical testing.
+Cada opção depende das interfaces e leituras do firmware. O temporizador exige um teclado reconhecido de uma zona. O CLI preserva o brilho e o percentual de corte USB. Em `v15-check --json`, consulte `deviceSettings`. Um ajuste com `error` está indisponível e `writable: false` indica somente leitura. As outras opções continuam independentes. As demais variantes ainda precisam de validação física.
 
-In `v15-check --json`, compare `performanceTarget` (Acer target) with `gpuOffsetMHz` and `gpuMemoryOffsetMHz` (P0 readings). Check the driver and limits if `gpuError` appears. Use Setup to upgrade if an older power monitor is running.
+Em `v15-check --json`, compare `performanceTarget` (meta da Acer) com `gpuOffsetMHz` e `gpuMemoryOffsetMHz` (leituras P0). Se aparecer `gpuError`, confira o driver e os limites antes de usar Desempenho. Atualize pelo instalador se ainda estiver usando o monitor de uma versão anterior.
 
-## Full profile usage
+## Uso com perfil completo
 
 ~~~powershell
 nitrosense models
@@ -69,29 +69,29 @@ nitrosense startup status|disable|restore
 nitrosense --help
 ~~~
 
-Choose one alternative at each `|`. Omit `on` or `off` to read a setting. All hardware commands use the native backend. The compatibility form `mode performance --wmi` applies a profile without saving a preference.
+Escolha uma opção onde houver `|`. Omita `on` ou `off` para consultar a configuração. Todos os comandos de hardware usam a interface nativa. A forma `mode performance --wmi` continua disponível para aplicar uma vez sem salvar a preferência.
 
-In the dashboard, press **Tab** to switch pages, **↑/↓** or **J/K** to select and **Enter** to apply. **R** refreshes, **W** checks the firmware, **L** switches languages and **Q** or **Esc** quits. Minimum terminal size is 60 × 20.
+No painel, **Tab** troca de página, **↑/↓** ou **J/K** selecionam e **Enter** aplica. **R** atualiza, **W** consulta o firmware, **L** troca o idioma e **Q** ou **Esc** sai. Use um terminal de pelo menos 60 × 20.
 
-For custom fan control, select **7** (CPU) or **8** (GPU), adjust in 1,000 RPM steps with **←/→** and press **Enter** to apply both targets. One command-line value sets both. The 1,000–8,000 RPM targets are approximate. Firmware accepts percentages. The CLI requires two positive RPM readings, uses a 30% floor and makes up to three adjustments. Confirmed percentages stay active even if the error exceeds 250 RPM. There is no continuous regulation.
+Para rotação personalizada, escolha **7** (CPU) ou **8** (GPU) e use **←/→** em passos de 1.000 RPM. **Enter** aplica as duas metas. Pela linha de comando, um valor controla ambas as ventoinhas. As metas entre 1.000 e 8.000 RPM são aproximadas. O firmware recebe percentuais, com piso de 30% no CLI. O ajuste exige duas rotações positivas e usa até três tentativas. Se o erro ultrapassar 250 RPM, os percentuais confirmados continuam ativos. Não há regulação contínua.
 
-## Power and performance
+## Alimentação e desempenho
 
-Use quiet, balanced or performance on AC, and balanced or eco on battery. **Performance sets the P0 graphics offset to +100 MHz**. It leaves VRAM untouched on zero-memory profiles or applies +200 MHz according to model and PCI subsystem. Leaving Performance clears managed offsets. Avoid running a second overclock or fan controller concurrently.
+Na tomada, escolha silencioso, equilibrado ou desempenho. Na bateria, escolha equilibrado ou Eco. **Desempenho aplica +100 MHz no núcleo gráfico P0**. A VRAM fica sem escrita nos perfis de 0 MHz ou recebe +200 MHz conforme o modelo e o subsistema PCI. A saída do perfil restaura os ajustes gerenciados a zero. Evite usar outro controlador de overclock ou de ventoinhas em paralelo.
 
-Applying a mode, fans or saved preferences starts one background instance of `nitrosense.exe` in the interactive session. It waits for Windows power and resume notifications. It restores separate AC and battery preferences and removes the managed GPU adjustment when unplugged. An incompatible profile falls back to balanced if no alternative is saved. `power status` shows the last event result. Use `power stop` to exit and clear the managed offset. Avoid force-stopping the worker.
+Ao aplicar modos, ventoinhas ou preferências salvas, o CLI inicia uma instância de `nitrosense.exe` em segundo plano na sessão do usuário. Ela aguarda eventos de energia e retomada do Windows. O monitor restaura preferências separadas por alimentação e remove o ajuste da GPU ao sair da tomada. Se o perfil ativo for incompatível e não houver outro salvo, usa o equilibrado. O comando `power status` mostra o último resultado. `power stop` encerra o monitor e desfaz o ajuste de GPU gerenciado pelo CLI. Não finalize o processo à força.
 
-Use `persist save` to snapshot the current mode and fans and `persist apply` to restore the active source. For login restore, opt in during setup or run `persist enable`. Windows may request administrator approval. `persist disable` removes the shortcut and keeps preferences. The legacy `startup` commands manage only Acer GUI startup tasks.
+Use `persist save` para salvar o modo e as ventoinhas atuais e `persist apply` para restaurar a fonte atual. Para restaurar ao entrar no Windows, escolha essa opção no instalador ou use `persist enable`. O Windows pode pedir permissão de administrador. `persist disable` remove o atalho e mantém as preferências. `startup` gerencia apenas tarefas antigas da interface gráfica da Acer.
 
-Setup uses `nitrosense-login.exe` to restore preferences without opening a console. The launcher exits after the call. The `nitrosense.exe --power-worker` process stays in the background waiting for Windows events. For portable use, keep both executables together and run `nitrosense persist enable` to update the shortcut. Without the launcher, the original shortcut may briefly display a window.
+Na instalação pelo Setup, o atalho usa `nitrosense-login.exe` para restaurar as preferências sem abrir o console. O iniciador encerra após a chamada. O processo `nitrosense.exe --power-worker` permanece em segundo plano aguardando os eventos do Windows. Na versão portátil, mantenha os dois executáveis juntos e execute `nitrosense persist enable` para atualizar o atalho. Sem o iniciador, o atalho tradicional pode exibir uma janela breve.
 
-## Build and verify
+## Compilação e validação
 
-For a clean build with Rust targeting `x86_64-pc-windows-gnu`, check that the MinGW-w64 tools, including `dlltool.exe` and the assembler `as.exe`, are on `PATH`. The prebuilt installer does not require them. See the [0.4.0 audit results in Portuguese](docs/auditoria-0.4.0.md).
+Ao compilar do zero com Rust para `x86_64-pc-windows-gnu`, confira se as ferramentas do MinGW-w64, incluindo `dlltool.exe` e o montador `as.exe`, estão no `PATH`. O instalador pré-compilado dispensa essas ferramentas. Veja os [resultados da auditoria da 0.4.0](docs/auditoria-0.4.0.md).
 
 ~~~powershell
 cargo test --locked
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -BuildSetup
 ~~~
 
-The build verifies the installer in a temporary profile. See the [0.4.0 hardware tests](docs/testes-fisicos-0.4.0.md) and the [original ANV15-51 investigation](docs/investigacao-anv15-51.md), both in Portuguese.
+O instalador é verificado em um perfil temporário. Consulte os [testes físicos da 0.4.0](docs/testes-fisicos-0.4.0.md) e a [investigação inicial do ANV15-51](docs/investigacao-anv15-51.md).
