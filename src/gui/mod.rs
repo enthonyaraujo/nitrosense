@@ -99,7 +99,7 @@ fn panel(parent: &Row, title: &str) -> Row {
     let frame = Row::new(Vertical, 0);
     frame.add_css_class("panel");
     let head = label("", "heading");
-    head.set_markup(&format!("<span foreground='#ff6624'>◢</span>  {title}"));
+    head.set_markup(&format!("<span foreground='#ffffff'>◢</span>  {title}"));
     head.set_xalign(0.);
     frame.append(&head);
     let body = Row::new(Vertical, 12);
@@ -253,7 +253,7 @@ pub fn run(demo: bool) -> AppResult<()> {
     header.set_decoration_layout(Some(":minimize,close"));
     let brand = Row::new(Vertical, 0);
     let logo = label("", "logo");
-    logo.set_markup("Nitro<span foreground='#ff6624'>Sense</span>");
+    logo.set_markup("Nitro<span foreground='#bcbcbc'>Sense</span>");
     logo.set_xalign(0.);
     brand.append(&logo);
     let subtitle = label("Conectando…", "muted");

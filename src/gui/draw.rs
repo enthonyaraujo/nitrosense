@@ -15,11 +15,11 @@ pub fn rotor(c: &Context, w: i32, h: i32, angle: f64, rpm: u64) -> Result<(), Er
     let rim = RadialGradient::new(0., 0., 40., 0., 0., 71.);
     rim.add_color_stop_rgb(0., 0.05, 0.05, 0.05);
     rim.add_color_stop_rgb(0.78, 0.08, 0.08, 0.08);
-    rim.add_color_stop_rgb(1., 0.17, 0.17, 0.18);
+    rim.add_color_stop_rgb(1., 0.17, 0.17, 0.17);
     circle(71.);
     c.set_source(&rim)?;
     c.fill_preserve()?;
-    c.set_source_rgb(0.28, 0.28, 0.3);
+    c.set_source_rgb(0.28, 0.28, 0.28);
     c.set_line_width(0.8);
     c.stroke()?;
     c.save()?;
@@ -36,9 +36,9 @@ pub fn rotor(c: &Context, w: i32, h: i32, angle: f64, rpm: u64) -> Result<(), Er
     circle(45.5);
     c.clip();
     let metal = RadialGradient::new(0., 0., 45., 0., 0., 62.);
-    metal.add_color_stop_rgb(0., 0.14, 0.14, 0.15);
-    metal.add_color_stop_rgb(0.286, 0.23, 0.23, 0.27);
-    metal.add_color_stop_rgb(1., 0.43, 0.43, 0.47);
+    metal.add_color_stop_rgb(0., 0.14, 0.14, 0.14);
+    metal.add_color_stop_rgb(0.286, 0.27, 0.27, 0.27);
+    metal.add_color_stop_rgb(1., 0.56, 0.56, 0.56);
     c.rotate(angle);
     for _ in 0..11 {
         c.move_to(43., 2.);
@@ -55,7 +55,7 @@ pub fn rotor(c: &Context, w: i32, h: i32, angle: f64, rpm: u64) -> Result<(), Er
     c.set_source_rgb(0.105, 0.105, 0.105);
     c.fill_preserve()?;
     c.set_line_width(2.5);
-    c.set_source_rgb(0.48, 0.24, 0.13);
+    c.set_source_rgb(0.29, 0.29, 0.29);
     c.stroke()?;
     c.arc(
         0.,
@@ -64,7 +64,7 @@ pub fn rotor(c: &Context, w: i32, h: i32, angle: f64, rpm: u64) -> Result<(), Er
         -FRAC_PI_2,
         TAU * (rpm as f64 / 8000.).min(1.) - FRAC_PI_2,
     );
-    c.set_source_rgb(1., 0.4, 0.14);
+    c.set_source_rgb(1., 1., 1.);
     c.stroke()
 }
 
@@ -90,7 +90,7 @@ pub fn graph(c: &Context, w: i32, h: i32, history: &VecDeque<Option<u64>>) -> Re
     // show_text leaves the current point at the end of the axis label.
     c.new_path();
     c.set_line_width(2.);
-    c.set_source_rgb(1., 0.4, 0.14);
+    c.set_source_rgb(1., 1., 1.);
     for (i, v) in history.iter().enumerate() {
         if let Some(t) = v {
             let a = x * (120 - history.len() + i) as f64 / 119.;
