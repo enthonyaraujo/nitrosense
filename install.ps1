@@ -32,6 +32,43 @@ function New-NitroShortcut([string]$Desktop, [string]$Executable) {
     }
     Write-Host (Get-SetupText "Created $file" "Atalho criado em $file")
 }
+function Update-NitroIcons([string]$Desktop, [string]$Executable) {
+    try {
+        $items = @($Executable)
+        if ($Desktop) {
+            $file = Join-Path $Desktop 'NitroSense CLI.lnk'
+            if (Test-Path -LiteralPath $file -PathType Leaf) {
+                $link = (New-Object -ComObject WScript.Shell).CreateShortcut($file)
+                if ($link.TargetPath -eq $Executable -and $link.Arguments -eq 'tui') {
+                    $link.IconLocation = "$Executable,0"
+                    $link.Save()
+                    $items += $file
+                }
+            }
+        }
+        if (!('NitroShellIcons' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class NitroShellIcons {
+    [DllImport("shell32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern void SHChangeNotify(int eventId, int flags, string item, IntPtr unused);
+    public static void Refresh(string[] items) {
+        const int SHCNE_ASSOCCHANGED = 0x08000000, SHCNE_UPDATEITEM = 0x2000;
+        const int SHCNF_PATHW = 5, SHCNF_FLUSHNOWAIT = 0x2000;
+        // Explorer can retain different cached images for each icon size.
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSHNOWAIT, null, IntPtr.Zero);
+        foreach (string path in items)
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, path, IntPtr.Zero);
+    }
+}
+'@
+        }
+        [NitroShellIcons]::Refresh($items)
+    } catch {
+        Write-Warning (Get-SetupText 'Could not refresh the Explorer icons.' 'Não foi possível atualizar os ícones do Explorer.')
+    }
+}
 function Remove-NitroShortcut([string]$File, [string]$Executable, [string]$Arguments) {
     if (!(Test-Path -LiteralPath $File -PathType Leaf)) { return }
     $shell = New-Object -ComObject WScript.Shell
@@ -168,6 +205,9 @@ try {
     }
     if ($DesktopShortcut) {
         New-NitroShortcut $DesktopDirectory $exe
+    }
+    if ($installed) {
+        Update-NitroIcons $DesktopDirectory $exe
     }
     # Preserve the previous login choice when upgrading the managed executable.
     $login = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\NitroSense CLI - Restore.lnk'
