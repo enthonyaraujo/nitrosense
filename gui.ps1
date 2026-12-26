@@ -1,9 +1,10 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [switch]$Preview,
-    [string]$GtkRoot = (Join-Path $PSScriptRoot '.tools\msys64\ucrt64')
+    [string]$GtkRoot
 )
 $ErrorActionPreference = 'Stop'
+if (!$GtkRoot) { $GtkRoot = Join-Path $PSScriptRoot '.tools\msys64\ucrt64' }
 $oldPath = $env:Path
 $oldPkg = $env:PKG_CONFIG_PATH
 $oldDebug = $env:CARGO_PROFILE_DEV_DEBUG
