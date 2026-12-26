@@ -13,9 +13,9 @@ O NitroSense CLI agora inclui uma interface gráfica em Rust e GTK4, com tema pr
 
 ### Instalação
 
-Feche os painéis abertos e execute **NitroSense-CLI-Setup.exe**. Para atualizar, escolha a opção 1. O Windows pode solicitar autorização de administrador ao abrir a GUI. As bibliotecas GTK necessárias acompanham o instalador.
+Feche os painéis abertos e execute **NitroSense-Setup.exe**. Para atualizar, escolha a opção 1. O Windows pode solicitar autorização de administrador ao abrir a GUI. As bibliotecas GTK necessárias acompanham o instalador.
 
-Para uso portátil, extraia **NitroSense-CLI-0.5.0-windows-x64.zip** inteiro e abra `NitroSense-GUI\bin\nitrosense-gui.exe`. Mantenha a estrutura de pastas. O CLI e o iniciador de login ficam na raiz. Compare o SHA-256 do download com **SHA256SUMS.txt**.
+Para uso portátil, extraia **NitroSense-0.5.0-windows-x64.zip** inteiro e abra `NitroSense-GUI\bin\nitrosense-gui.exe`. Mantenha a estrutura de pastas. O CLI e o iniciador de login ficam na raiz. Compare o SHA-256 do download com **SHA256SUMS.txt**.
 
 Os controles dependem do modelo, da BIOS e da GPU. O painel foi testado no ANV15-51. Consulte a [compatibilidade](https://github.com/enthonyaraujo/nitrosense/blob/v0.5.0/README.md) e o [guia da GUI](https://github.com/enthonyaraujo/nitrosense/blob/v0.5.0/docs/gui.md).
 

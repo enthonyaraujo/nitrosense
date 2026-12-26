@@ -44,7 +44,7 @@ A versão 0.5.0 para Windows x64 oferece controles de hardware em quatro modelos
 
 - Execute `nitrosense detect --json` para conferir identidade, IDs PCI, instâncias e assinaturas WMI. Em `interfaceEvidence`, `match` indica que os métodos esperados foram encontrados. Isso não comprova os códigos de firmware. Se `issues` indicar acesso limitado, repita em terminal elevado. Veja a [investigação dos modelos](docs/compatibilidade-nitrosense.md).
 - Desempenho exige tomada, driver NVIDIA com NVML e uma das 12 combinações PCI documentadas. A RTX 3050 Laptop 6 GB (25AC/171E1025) foi testada fisicamente. As demais combinações são experimentais.
-- Execute `dist\NitroSense-CLI-Setup.exe` ou use `dist\nitrosense.exe` diretamente. Para os comandos de hardware, abra um terminal como administrador. O painel e o atalho de login podem solicitar autorização pelo Windows.
+- Execute `dist\NitroSense-Setup.exe` ou use `dist\nitrosense.exe` diretamente. Para os comandos de hardware, abra um terminal como administrador. O painel e o atalho de login podem solicitar autorização pelo Windows.
 - A instalação por usuário mantém o caminho `%APPDATA%\npm\nitrosense.exe` para compatibilidade. Feche o painel antes de atualizar ou remover. O instalador para o monitor de energia automaticamente e o reinicia após a atualização se ele estava ativo. A remoção preserva as preferências.
 - A importação inicial copia o resumo dos cenários oficiais para `%LOCALAPPDATA%\NitroSense-CLI\preferences\profiles.json`, se disponível. Execute `nitrosense profiles` antes de remover o aplicativo da Acer se estiver usando o executável portátil. O comando exibe o cenário ativo no arquivo importado. Para consultar o estado real, use `status`.
 
