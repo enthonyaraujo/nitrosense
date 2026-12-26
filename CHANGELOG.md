@@ -1,0 +1,31 @@
+# Histórico de versões
+
+## 0.4.0 — Suporte multimodelo para Nitro V 15
+
+O NitroSense CLI para **Windows x64** agora identifica 60 modelos Acer e oferece controles de hardware para quatro modelos Nitro V 15. O aplicativo oficial do NitroSense continua dispensável.
+
+### Compatibilidade
+
+| Modelo | Suporte |
+|---|---|
+| ANV15-51 com placa Sportage_RTH, BIOS V1.60 e RTX 3050 Laptop 6 GB (25AC/171E1025) | Testado em hardware |
+| ANV15-41, ANV15-42, ANV15-52 e outras configurações elegíveis do ANV15-51 | Experimental, sujeito às verificações de hardware e firmware |
+| Outros 56 modelos do catálogo | Somente diagnóstico |
+
+### Novidades desde a 0.3.0
+
+- Consulte o catálogo com `nitrosense models` e o perfil do notebook com `nitrosense detect --json`. Em um Nitro V 15 elegível, use `nitrosense v15-check --json` para conferir as leituras sem alterar o firmware.
+- O modo Desempenho na tomada usa os perfis Acer de 12 combinações de GPU e subsistema PCI. O núcleo P0 recebe +100 MHz. A VRAM permanece intacta ou recebe +200 MHz conforme o perfil. As variantes de +200 MHz ainda precisam de testes físicos.
+- Os modelos elegíveis ganham ajuste manual das ventoinhas por metas de RPM, limite de carga de 80%, temporizador de teclado de 30 segundos e carregamento USB com o notebook desligado. O CLI verifica a disponibilidade de cada ajuste.
+- O perfil experimental guarda modo e ventilação por modelo, BIOS e fonte de energia. O monitor restaura as preferências na troca de fonte e na retomada. A restauração no login é opcional.
+- O painel, o iniciador e o instalador usam o novo ícone do NitroSense CLI.
+- O novo iniciador evita abrir o console no login. O Windows ainda pode pedir autorização de administrador.
+- Correções na recuperação do overclock, no encerramento do monitor, nas traduções do painel e no instalador iniciado pelo PowerShell 7.
+
+### Instalação e atualização
+
+Feche o painel e execute **NitroSense-CLI-Setup.exe**. Para atualizar, escolha a opção 1. O instalador preserva as preferências e gerencia a parada e a reinicialização do monitor ativo.
+
+Para uso portátil, extraia **NitroSense-CLI-0.4.0-windows-x64.zip** e mantenha os dois executáveis juntos. Use um terminal de administrador para os comandos de hardware. Compare o SHA-256 do arquivo baixado com `SHA256SUMS.txt` usando `Get-FileHash` no PowerShell.
+
+[Testes físicos no ANV15-51](https://github.com/enthonyaraujo/nitrosense/blob/a9fffea5b5060eb7f81935bc5097e8dc3a1f2624/docs/testes-fisicos-0.4.0.md) · [Matriz de compatibilidade](https://github.com/enthonyaraujo/nitrosense/blob/a9fffea5b5060eb7f81935bc5097e8dc3a1f2624/docs/compatibilidade-nitrosense.md) · [Alterações desde a 0.3.0](https://github.com/enthonyaraujo/nitrosense/compare/V0.3.0...v0.4.0)
