@@ -80,4 +80,4 @@ cargo test --locked
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -BuildSetup
 ~~~
 
-The build verifies the installer in a temporary profile. See the [validation report in Portuguese](docs/investigacao-anv15-51.md) for device tests and limitations.
+The build verifies the installer in a temporary profile. See the [0.4.0 hardware tests](docs/testes-fisicos-0.4.0.md) and the [original ANV15-51 investigation](docs/investigacao-anv15-51.md), both in Portuguese.

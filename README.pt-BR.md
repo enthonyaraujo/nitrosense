@@ -80,4 +80,4 @@ cargo test --locked
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -BuildSetup
 ~~~
 
-O instalador é verificado em um perfil temporário. O [relatório de validação](docs/investigacao-anv15-51.md) descreve o que foi testado no notebook e as verificações pendentes.
+O instalador é verificado em um perfil temporário. Consulte os [testes físicos da 0.4.0](docs/testes-fisicos-0.4.0.md) e a [investigação inicial do ANV15-51](docs/investigacao-anv15-51.md).
