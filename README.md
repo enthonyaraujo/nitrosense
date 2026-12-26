@@ -8,7 +8,7 @@ Os controles disponíveis dependem do modelo e da BIOS. O projeto usa Rust e WMI
 
 ![Interface gráfica do NitroSense com tema monocromático e dados simulados](docs/screenshots/gui.png)
 
-[Baixe a versão 0.5.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.5.0). O atalho **NitroSense** abre a interface gráfica. Se você já usa o atalho antigo, a atualização faz a troca automaticamente. Para o terminal, execute `nitrosense tui`.
+[Baixe a versão 0.5.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.5.0). O atalho **NitroSense** abre a interface gráfica. Se você já usa o atalho antigo, a atualização faz a troca automaticamente. Para o terminal, execute `nitrosense` ou `nitrosense tui`.
 
 Na versão portátil, extraia o ZIP inteiro e abra `NitroSense-GUI\bin\nitrosense-gui.exe`. Veja o [guia da interface gráfica](docs/gui.md).
 
