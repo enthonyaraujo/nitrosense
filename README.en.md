@@ -1,8 +1,10 @@
-# NitroSense CLI
+# NitroSense
 
 [Português do Brasil](README.md) · **English**
 
-Version 0.5.0 identifies Acer Nitro laptops and enables hardware control through verified profiles. The Rust WMI/ACPI backend works without Node.js, the Acer SDK, the NitroSense app or its services. Windows PowerShell handles inventory, installation, shortcuts and legacy startup tasks.
+NitroSense is an independent project for Acer Nitro laptops running Windows x64. Monitor temperatures, adjust fan speeds, and select a performance mode using the graphical interface (GUI), interactive terminal dashboard (TUI), or command line (CLI).
+
+Available controls depend on the laptop model and BIOS. The Rust backend uses WMI/ACPI and works without Acer’s official NitroSense app or services.
 
 ![NitroSense monochrome dashboard with simulated data](docs/screenshots/gui.png)
 
