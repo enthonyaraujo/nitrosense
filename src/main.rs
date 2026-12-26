@@ -1,6 +1,8 @@
 mod control;
 mod device;
 mod fan;
+#[cfg(feature = "gui")]
+mod gui;
 mod hardware;
 mod persist;
 mod power;
@@ -16,7 +18,10 @@ use service::Session;
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
+#[cfg(not(feature = "gui"))]
 const HELP: &str = include_str!("help.txt");
+#[cfg(feature = "gui")]
+const HELP: &str = concat!(include_str!("help.txt"), "\nGTK4:\n  gui                  Open the dashboard (administrator terminal)\n  gui --preview        Simulate controls without hardware access\n");
 
 #[derive(Debug, PartialEq)]
 enum Action {
@@ -220,6 +225,10 @@ fn render(action: &Action, v: &Value) -> String {
 }
 
 fn run(args: &[&str], machine: bool) -> AppResult<()> {
+    #[cfg(feature = "gui")]
+    if !machine && matches!(args, ["gui"] | ["gui", "--preview"]) {
+        return gui::run(args.len() == 2);
+    }
     let action = parse(args, machine)?;
     let result = match &action {
         Action::Detect => model::detect()?,
