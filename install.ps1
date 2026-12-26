@@ -141,7 +141,7 @@ try {
     if ($BuildSetup) {
         Build-NitroCli
         $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-        $output = '.\dist\NitroSense-CLI-Setup.exe'
+        $output = '.\dist\NitroSense-Setup.exe'
         Invoke-Checked $compiler @('/nologo','/codepage:65001','/optimize+','/platform:x64',
             "/out:$output",'/win32icon:assets\nitrosense-cli.ico',
             '/resource:dist\nitrosense.exe,nitrosense.exe','/resource:dist\nitrosense-login.exe,nitrosense-login.exe',
