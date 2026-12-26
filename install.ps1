@@ -67,6 +67,7 @@ function Build-NitroCli {
     Copy-Item -LiteralPath "$target\release\nitrosense.exe" -Destination 'dist\nitrosense.exe' -Force
     Copy-Item -LiteralPath "$target\release\nitrosense-login.exe" -Destination 'dist\nitrosense-login.exe' -Force
     & "$PSScriptRoot\embed-icon.ps1" -Executable 'dist\nitrosense.exe'
+    & "$PSScriptRoot\embed-icon.ps1" -Executable 'dist\nitrosense-login.exe'
 }
 $restartMonitor = $false
 $restoreGpu = $false
