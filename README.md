@@ -1,8 +1,10 @@
-# NitroSense CLI
+# NitroSense
 
 **Português do Brasil** · [English](README.en.md)
 
-A versão 0.5.0 identifica notebooks Acer Nitro pelo terminal e aplica controles por perfil de hardware validado. Usa Rust e WMI/ACPI sem Node.js, SDK, aplicativo ou serviços do NitroSense. O Windows PowerShell atende ao inventário, à instalação, aos atalhos e às tarefas de inicialização.
+O NitroSense é um projeto independente para notebooks Acer Nitro com Windows x64. Monitore temperaturas, ajuste as ventoinhas e selecione o modo de desempenho pela interface gráfica (GUI), pelo painel interativo no terminal (TUI) ou pela linha de comando (CLI).
+
+Os controles disponíveis dependem do modelo e da BIOS. O projeto usa Rust e WMI/ACPI e funciona sem o aplicativo ou os serviços oficiais da Acer.
 
 ![Interface gráfica do NitroSense com tema monocromático e dados simulados](docs/screenshots/gui.png)
 

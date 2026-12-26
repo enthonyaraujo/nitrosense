@@ -3,6 +3,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 
+[assembly: AssemblyTitle("NitroSense")]
+[assembly: AssemblyProduct("NitroSense")]
+
 class Setup {
     static bool Portuguese;
 
@@ -20,8 +23,8 @@ class Setup {
         var npm = Path.Combine(Environment.GetEnvironmentVariable("APPDATA"), "npm");
         if (File.Exists(Path.Combine(npm, "nitrosense-cli.install.json")) &&
             File.Exists(Path.Combine(npm, "nitrosense.exe"))) {
-            Console.WriteLine(Text("NitroSense CLI is already installed for this user.",
-                "O NitroSense CLI já está instalado para este usuário."));
+            Console.WriteLine(Text("NitroSense is already installed for this user.",
+                "O NitroSense já está instalado para este usuário."));
             Console.WriteLine("  1  " + Text("Update or reinstall", "Atualizar ou reinstalar"));
             Console.WriteLine("  2  " + Text("Uninstall", "Desinstalar"));
             Console.WriteLine("  0  " + Text("Cancel", "Cancelar"));
@@ -29,17 +32,17 @@ class Setup {
             switch ((Console.ReadLine() ?? "").Trim()) {
                 case "1": return " -KeepStartup";
                 case "2":
-                    Console.WriteLine(Text("Setup will remove the CLI shortcuts and restore any Acer tasks the CLI disabled.",
-                        "O instalador vai remover os atalhos do CLI e restaurar as tarefas da Acer que o CLI desativou."));
+                    Console.WriteLine(Text("Setup will remove the NitroSense shortcuts and restore any Acer tasks it disabled.",
+                        "O instalador vai remover os atalhos do NitroSense e restaurar as tarefas da Acer que ele desativou."));
                     Console.WriteLine(Text("Your saved preferences will be kept.", "Suas preferências salvas serão mantidas."));
-                    return Ask(Text("Uninstall NitroSense CLI?", "Desinstalar o NitroSense CLI?")) ? " -Remove" : null;
+                    return Ask(Text("Uninstall NitroSense?", "Desinstalar o NitroSense?")) ? " -Remove" : null;
                 default: return null;
             }
         }
-        if (!Ask(Text("Install NitroSense CLI for this user?", "Instalar o NitroSense CLI para este usuário?"))) return null;
+        if (!Ask(Text("Install NitroSense for this user?", "Instalar o NitroSense para este usuário?"))) return null;
         var options = Ask(Text("Create a desktop shortcut for the GUI?", "Criar um atalho para a interface gráfica na área de trabalho?")) ? " -DesktopShortcut" : "";
-        if (!Ask(Text("Restore CLI preferences at sign-in (Windows may request administrator approval)?",
-            "Restaurar as preferências do CLI ao entrar no Windows (pode solicitar permissão de administrador)?")))
+        if (!Ask(Text("Restore NitroSense preferences at sign-in (Windows may request administrator approval)?",
+            "Restaurar as preferências do NitroSense ao entrar no Windows (pode solicitar permissão de administrador)?")))
             options += " -KeepStartup";
         return options;
     }
@@ -69,7 +72,8 @@ class Setup {
         bool verify = args.Length == 1 && args[0] == "--verify";
         var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
         try {
-            Console.WriteLine("NitroSense CLI | Windows x64");
+            if (!verify && !Console.IsOutputRedirected) Console.Title = "NitroSense";
+            Console.WriteLine("NitroSense | Windows x64");
             if (!verify) {
                 Console.WriteLine("  1  English (default)");
                 Console.WriteLine("  2  Português (Brasil)");
