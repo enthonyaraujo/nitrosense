@@ -191,7 +191,7 @@ try {
         $active = @(Get-CimInstance Win32_Process -Filter "Name='nitrosense.exe'" |
             Where-Object { $_.ExecutablePath -eq $exe })
         if ($active | Where-Object { $_.SessionId -ne $session -or $_.CommandLine -notmatch '\s--power-worker\s*$' }) {
-            throw (Get-SetupText 'Close the NitroSense CLI dashboard and retry.' 'Feche o painel do NitroSense CLI e tente novamente.')
+            throw (Get-SetupText 'Close the NitroSense dashboard and retry.' 'Feche o painel do NitroSense e tente novamente.')
         }
         if ($active.Count) {
             if (!$Remove) {
@@ -211,7 +211,7 @@ try {
         }
     }
     if ($Remove) {
-        if (!$installed) { throw (Get-SetupText 'NitroSense CLI is not installed.' 'O NitroSense CLI não está instalado.') }
+        if (!$installed) { throw (Get-SetupText 'NitroSense is not installed.' 'O NitroSense não está instalado.') }
         $tasks = Join-Path $env:LOCALAPPDATA 'NitroSense-CLI\startup'
         if ((Test-Path -LiteralPath $tasks) -and (Get-ChildItem -LiteralPath $tasks -Filter '*.disabled')) {
             Invoke-Checked $exe @('startup','restore') | Out-Null
@@ -229,7 +229,7 @@ try {
         # The npm directory and its PATH entry are shared with other commands.
         Remove-Item -LiteralPath $exe
         Remove-Item -LiteralPath $marker
-        Write-Host (Get-SetupText 'NitroSense CLI has been uninstalled.' 'NitroSense CLI desinstalado.')
+        Write-Host (Get-SetupText 'NitroSense has been uninstalled.' 'NitroSense desinstalado.')
         return
     }
     if ($Packaged) {
@@ -294,7 +294,7 @@ try {
         [void][IO.Directory]::CreateDirectory($prefs)
         Set-Content -LiteralPath (Join-Path $prefs 'language.txt') -Encoding ASCII -Value (Get-SetupText 'en' 'pt-BR')
     }
-    Write-Host (Get-SetupText "Installed NitroSense CLI at $exe" "NitroSense CLI instalado em $exe")
+    Write-Host (Get-SetupText "Installed NitroSense at $exe" "NitroSense instalado em $exe")
 } finally {
     Pop-Location
     if ($restartMonitor -and (Test-Path -LiteralPath $exe)) {
