@@ -2,7 +2,15 @@
 
 [Português do Brasil](README.md) · **English**
 
-Version 0.4.0 identifies Acer Nitro laptops and enables hardware control through verified profiles. The Rust WMI/ACPI backend works without Node.js, the Acer SDK, the NitroSense app or its services. Windows PowerShell handles inventory, installation, shortcuts and legacy startup tasks.
+Version 0.5.0 identifies Acer Nitro laptops and enables hardware control through verified profiles. The Rust WMI/ACPI backend works without Node.js, the Acer SDK, the NitroSense app or its services. Windows PowerShell handles inventory, installation, shortcuts and legacy startup tasks.
+
+![NitroSense monochrome dashboard with simulated data](docs/screenshots/gui.png)
+
+[Download 0.5.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.5.0). The **NitroSense** shortcut opens the GUI in Brazilian Portuguese. Setup migrates the previous TUI shortcut on upgrade. Run `nitrosense tui` for the terminal interface.
+
+For portable use, extract the entire ZIP and open `NitroSense-GUI\bin\nitrosense-gui.exe`. See the [GUI guide in Portuguese](docs/gui.md).
+
+## Terminal interface
 
 ![ANV15-51 dashboard in Windows Terminal showing temperatures, fan speeds and Balanced mode](docs/screenshots/dashboard.png)
 
@@ -19,7 +27,7 @@ Press <kbd>Tab</kbd> to switch between the performance dashboard and device sett
 
 ### Supported models and hardware tests
 
-Version 0.4.0 for Windows x64 offers hardware controls on four Nitro V 15 models. Each feature depends on hardware and firmware checks.
+Version 0.5.0 for Windows x64 offers hardware controls on four Nitro V 15 models. Each feature depends on hardware and firmware checks.
 
 | Model | Board and BIOS | Support | Tested on hardware |
 |---|---|---|---|
@@ -100,9 +108,11 @@ Setup uses `nitrosense-login.exe` to restore preferences without opening a conso
 
 For a clean build with Rust targeting `x86_64-pc-windows-gnu`, check that the MinGW-w64 tools, including `dlltool.exe` and the assembler `as.exe`, are on `PATH`. The prebuilt installer does not require them. See the [0.4.0 audit results in Portuguese](docs/auditoria-0.4.0.md).
 
+To build the installer, prepare the [GTK4 UCRT64 environment](docs/gui.md).
+
 ~~~powershell
 cargo test --locked
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -BuildSetup
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -BuildSetup -GtkRoot C:\msys64\ucrt64
 ~~~
 
 The build verifies the installer in a temporary profile. See the [0.4.0 hardware tests](docs/testes-fisicos-0.4.0.md) and the [original ANV15-51 investigation](docs/investigacao-anv15-51.md), both in Portuguese.

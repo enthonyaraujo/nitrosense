@@ -37,7 +37,7 @@ class Setup {
             }
         }
         if (!Ask(Text("Install NitroSense CLI for this user?", "Instalar o NitroSense CLI para este usuário?"))) return null;
-        var options = Ask(Text("Create a desktop shortcut?", "Criar um atalho na área de trabalho?")) ? " -DesktopShortcut" : "";
+        var options = Ask(Text("Create a desktop shortcut for the GUI?", "Criar um atalho para a interface gráfica na área de trabalho?")) ? " -DesktopShortcut" : "";
         if (!Ask(Text("Restore CLI preferences at sign-in (Windows may request administrator approval)?",
             "Restaurar as preferências do CLI ao entrar no Windows (pode solicitar permissão de administrador)?")))
             options += " -KeepStartup";
@@ -83,7 +83,7 @@ class Setup {
             var options = verify ? " -KeepStartup -DesktopShortcut" : ChooseAction();
             if (options == null) return 0;
             Directory.CreateDirectory(dir);
-            foreach (var name in new[] { "nitrosense.exe", "nitrosense-login.exe", "install.ps1" }) {
+            foreach (var name in new[] { "nitrosense.exe", "nitrosense-login.exe", "gui.zip", "install.ps1" }) {
                 using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
                 using (var output = File.Open(Path.Combine(dir, name), FileMode.CreateNew))
                     input.CopyTo(output);
@@ -95,13 +95,14 @@ class Setup {
             var exe = Path.Combine(dir, "npm", "nitrosense.exe");
             var launcher = Path.Combine(dir, "npm", "nitrosense-login.exe");
             var marker = Path.Combine(dir, "npm", "nitrosense-cli.install.json");
-            var link = Path.Combine(dir, "NitroSense CLI.lnk");
+            var link = Path.Combine(dir, "NitroSense.lnk");
+            var gui = Path.Combine(dir, "npm", "NitroSense-GUI", "bin", "nitrosense-gui.exe");
             Portuguese = true;
             if (Run(dir, " -KeepStartup", true) != 0 ||
                 File.ReadAllText(Path.Combine(dir, "NitroSense-CLI", "preferences", "language.txt")).Trim() != "pt-BR" ||
-                !File.Exists(exe) || !File.Exists(launcher) || !File.Exists(marker) || !File.Exists(link)) return 1;
+                !File.Exists(gui) || !File.Exists(exe) || !File.Exists(launcher) || !File.Exists(marker) || !File.Exists(link)) return 1;
             if (Run(dir, " -Remove", true) != 0 ||
-                File.Exists(exe) || File.Exists(launcher) || File.Exists(marker) || File.Exists(link)) return 1;
+                File.Exists(gui) || File.Exists(exe) || File.Exists(launcher) || File.Exists(marker) || File.Exists(link)) return 1;
             Console.WriteLine(Text("Verification complete.", "Verificação concluída."));
             return 0;
         } catch (Exception e) {

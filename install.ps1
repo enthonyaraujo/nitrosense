@@ -1,8 +1,10 @@
 ﻿[CmdletBinding()]
 param([switch]$KeepStartup, [switch]$DesktopShortcut, [switch]$Remove,
       [switch]$Packaged, [switch]$BuildSetup, [switch]$Portuguese,
+      [string]$GtkRoot,
       [string]$DesktopDirectory = [Environment]::GetFolderPath('DesktopDirectory'))
 $ErrorActionPreference = 'Stop'
+if (!$GtkRoot) { $GtkRoot = Join-Path $PSScriptRoot '.tools\msys64\ucrt64' }
 function Get-SetupText([string]$English, [string]$Brazilian) {
     if ($Portuguese) { return $Brazilian }
     return $English
@@ -14,20 +16,20 @@ function Invoke-Checked([string]$Program, [string[]]$Options) {
     }
 }
 function New-NitroShortcut([string]$Desktop, [string]$Executable) {
-    $file = Join-Path $Desktop 'NitroSense CLI.lnk'
+    $file = Join-Path $Desktop 'NitroSense.lnk'
     $shell = New-Object -ComObject WScript.Shell
     $link = $shell.CreateShortcut($file)
-    if ((Test-Path -LiteralPath $file) -and ($link.TargetPath -ne $Executable -or $link.Arguments -ne 'tui')) {
+    if ((Test-Path -LiteralPath $file) -and ($link.TargetPath -ne $Executable -or $link.Arguments -ne '')) {
         throw (Get-SetupText "Another shortcut already exists at $file" "Já existe outro atalho em $file")
     }
     $link.TargetPath = $Executable
-    $link.Arguments = 'tui'
+    $link.Arguments = ''
     $link.IconLocation = "$Executable,0"
     $link.WorkingDirectory = Split-Path -Parent $Executable
-    $link.Description = Get-SetupText 'NitroSense CLI dashboard' 'Painel do NitroSense CLI'
+    $link.Description = Get-SetupText 'NitroSense GUI' 'Painel do NitroSense'
     $link.Save()
     $saved = $shell.CreateShortcut($file)
-    if ($saved.TargetPath -ne $Executable -or $saved.Arguments -ne 'tui') {
+    if ($saved.TargetPath -ne $Executable -or $saved.Arguments -ne '') {
         throw (Get-SetupText 'Shortcut verification failed.' 'Falha ao verificar o atalho.')
     }
     Write-Host (Get-SetupText "Created $file" "Atalho criado em $file")
@@ -36,10 +38,10 @@ function Update-NitroIcons([string]$Desktop, [string]$Executable) {
     try {
         $items = @($Executable)
         if ($Desktop) {
-            $file = Join-Path $Desktop 'NitroSense CLI.lnk'
+            $file = Join-Path $Desktop 'NitroSense.lnk'
             if (Test-Path -LiteralPath $file -PathType Leaf) {
                 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($file)
-                if ($link.TargetPath -eq $Executable -and $link.Arguments -eq 'tui') {
+                if ($link.TargetPath -eq $Executable -and $link.Arguments -eq '') {
                     $link.IconLocation = "$Executable,0"
                     $link.Save()
                     $items += $file
@@ -77,7 +79,31 @@ function Remove-NitroShortcut([string]$File, [string]$Executable, [string]$Argum
         Remove-Item -LiteralPath $File
     }
 }
+function Install-NitroGui([string]$Archive, [string]$Directory) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $stage = "$Directory-$([guid]::NewGuid())"
+    $backup = "$stage-old"
+    try {
+        [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $stage)
+        $hash = (Get-FileHash -LiteralPath "$stage\bin\nitrosense-gui.exe").Hash
+        if (!(Test-Path "$stage\bin\libgtk-4-1.dll")) { throw 'GTK runtime missing.' }
+        $files = @(Get-ChildItem $stage -Recurse -Force | ForEach-Object { $_.FullName.Substring($stage.Length) })
+        if (Test-Path -LiteralPath $Directory) { [IO.Directory]::Move($Directory, $backup) }
+        try { [IO.Directory]::Move($stage, $Directory) }
+        catch {
+            if (Test-Path -LiteralPath $backup) { [IO.Directory]::Move($backup, $Directory) }
+            throw
+        }
+        if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
+        return @{sha256=$hash; files=$files}
+    } finally {
+        if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    }
+}
 function Build-NitroCli {
+    $runtime = (Resolve-Path -LiteralPath $GtkRoot).Path
+    $env:Path = "$runtime\bin;$env:Path"
+    $env:PKG_CONFIG_PATH = "$runtime\lib\pkgconfig;$runtime\share\pkgconfig"
     $cargo = (Get-Command cargo.exe -ErrorAction SilentlyContinue).Source
     if (!$cargo) {
         $cargo = "$HOME\.cargo\bin\cargo.exe"
@@ -105,6 +131,8 @@ function Build-NitroCli {
     Copy-Item -LiteralPath "$target\release\nitrosense-login.exe" -Destination 'dist\nitrosense-login.exe' -Force
     & "$PSScriptRoot\embed-icon.ps1" -Executable 'dist\nitrosense.exe'
     & "$PSScriptRoot\embed-icon.ps1" -Executable 'dist\nitrosense-login.exe'
+    Invoke-Checked $cargo @('build','--locked','--release','--features','desktop','--bin','nitrosense','--target-dir',"$target\gui")
+    & "$PSScriptRoot\package-gui.ps1" -GtkRoot $runtime
 }
 $restartMonitor = $false
 $restoreGpu = $false
@@ -117,7 +145,7 @@ try {
         Invoke-Checked $compiler @('/nologo','/codepage:65001','/optimize+','/platform:x64',
             "/out:$output",'/win32icon:assets\nitrosense-cli.ico',
             '/resource:dist\nitrosense.exe,nitrosense.exe','/resource:dist\nitrosense-login.exe,nitrosense-login.exe',
-            '/resource:install.ps1,install.ps1','Setup.cs')
+            '/resource:dist\gui.zip,gui.zip','/resource:install.ps1,install.ps1','Setup.cs')
         Invoke-Checked $output @('--verify')
         return
     }
@@ -127,6 +155,30 @@ try {
     $launcher = Join-Path $dir 'nitrosense-login.exe'
     $previous = if (Test-Path -LiteralPath $marker) { Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json }
     $oldHash = $previous.sha256
+    $guiDir = Join-Path $dir 'NitroSense-GUI'
+    $gui = Join-Path $guiDir 'bin\nitrosense-gui.exe'
+    if (Test-Path -LiteralPath $guiDir) {
+        if (!$previous.gui.sha256 -or (Get-FileHash -LiteralPath $gui).Hash -ne $previous.gui.sha256) {
+            throw "Unmanaged GUI at $guiDir"
+        }
+        if (Get-Process nitrosense-gui -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $gui }) {
+            throw (Get-SetupText 'Close NitroSense GUI and retry.' 'Feche a janela do NitroSense e tente novamente.')
+        }
+        foreach ($item in @((Get-Item -LiteralPath $guiDir)) + @(Get-ChildItem -LiteralPath $guiDir -Recurse -Force)) {
+            if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                ($item.FullName -ne $guiDir -and $previous.gui.files -notcontains $item.FullName.Substring($guiDir.Length))) {
+                throw "Unmanaged GUI content at $($item.FullName)"
+            }
+        }
+    }
+    $migrate = $false
+    if ($DesktopDirectory) {
+        $legacyLink = Join-Path $DesktopDirectory 'NitroSense CLI.lnk'
+        if (Test-Path -LiteralPath $legacyLink) {
+            $oldLink = (New-Object -ComObject WScript.Shell).CreateShortcut($legacyLink)
+            $migrate = $oldLink.TargetPath -eq $exe -and $oldLink.Arguments -eq 'tui'
+        }
+    }
     if ((Test-Path -LiteralPath $launcher) -and (Get-FileHash -LiteralPath $launcher).Hash -ne $previous.loginSha256) {
         throw (Get-SetupText "Unmanaged file at $launcher" "O instalador não reconhece o arquivo em $launcher")
     }
@@ -169,7 +221,11 @@ try {
         Remove-NitroShortcut $login $exe 'persist apply'
         Remove-NitroShortcut $login $launcher ''
         if (Test-Path -LiteralPath $launcher) { Remove-Item -LiteralPath $launcher }
-        if ($DesktopDirectory) { Remove-NitroShortcut (Join-Path $DesktopDirectory 'NitroSense CLI.lnk') $exe 'tui' }
+        if ($DesktopDirectory) {
+            Remove-NitroShortcut (Join-Path $DesktopDirectory 'NitroSense.lnk') $gui ''
+            Remove-NitroShortcut $legacyLink $exe 'tui'
+        }
+        if (Test-Path -LiteralPath $guiDir) { Remove-Item -LiteralPath $guiDir -Recurse -Force }
         # The npm directory and its PATH entry are shared with other commands.
         Remove-Item -LiteralPath $exe
         Remove-Item -LiteralPath $marker
@@ -185,13 +241,14 @@ try {
     Invoke-Checked $src @('--version')
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     $hash = (Get-FileHash $src).Hash
+    $guiInfo = Install-NitroGui (Join-Path (Split-Path $src) 'gui.zip') $guiDir
     Copy-Item -LiteralPath $src -Destination $exe -Force
     if ((Get-FileHash $exe).Hash -ne $hash) { throw (Get-SetupText 'Copy verification failed.' 'Falha ao verificar a cópia.') }
     $launcherSource = Join-Path (Split-Path -Parent $src) 'nitrosense-login.exe'
     $loginHash = (Get-FileHash -LiteralPath $launcherSource).Hash
     Copy-Item -LiteralPath $launcherSource -Destination $launcher -Force
     if ((Get-FileHash -LiteralPath $launcher).Hash -ne $loginHash) { throw 'Login launcher verification failed.' }
-    @{sha256=$hash;loginSha256=$loginHash} | ConvertTo-Json | Set-Content $marker -Encoding ASCII
+    @{sha256=$hash;loginSha256=$loginHash;gui=$guiInfo} | ConvertTo-Json -Depth 4 | Set-Content $marker -Encoding UTF8
     Invoke-Checked $exe @('--version')
     Invoke-Checked $exe @('--help') | Out-Null
     $legacy = Join-Path $dir 'nitrosense.cmd'
@@ -203,11 +260,12 @@ try {
         $rest = ($userPath -split ';' | Where-Object { $_ -and $_ -ne $dir }) -join ';'
         [Environment]::SetEnvironmentVariable('Path',"$dir;$rest",'User')
     }
-    if ($DesktopShortcut) {
-        New-NitroShortcut $DesktopDirectory $exe
+    if ($DesktopShortcut -or $migrate) {
+        New-NitroShortcut $DesktopDirectory $gui
+        if ($migrate) { Remove-NitroShortcut $legacyLink $exe 'tui' }
     }
     if ($installed) {
-        Update-NitroIcons $DesktopDirectory $exe
+        Update-NitroIcons $DesktopDirectory $gui
     }
     # Preserve the previous login choice when upgrading the managed executable.
     $login = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\NitroSense CLI - Restore.lnk'
