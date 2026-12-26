@@ -50,6 +50,9 @@ class Setup {
         var info = new ProcessStartInfo(ps, "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" +
             script + "\" -Packaged" + Text("", " -Portuguese") + options);
         info.UseShellExecute = false;
+        // A PowerShell 7 parent may export modules incompatible with Windows
+        // PowerShell 5.1. Setup uses only the modules shipped beside powershell.exe.
+        info.EnvironmentVariables["PSModulePath"] = Path.Combine(Path.GetDirectoryName(ps), "Modules");
         if (verify) {
             info.Arguments += " -DesktopDirectory \"" + dir + "\"";
             info.EnvironmentVariables["APPDATA"] = dir;
