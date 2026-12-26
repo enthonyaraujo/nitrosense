@@ -4,6 +4,17 @@
 
 A versão 0.4.0 identifica notebooks Acer Nitro pelo terminal e aplica controles por perfil de hardware validado. Usa Rust e WMI/ACPI sem Node.js, SDK, aplicativo ou serviços do NitroSense. O Windows PowerShell atende ao inventário, à instalação, aos atalhos e às tarefas de inicialização.
 
+![Painel do ANV15-51 no Windows Terminal com temperaturas, rotações das ventoinhas e modo Equilibrado ativo](docs/screenshots/painel.png)
+
+<details>
+<summary>Ver ajustes de bateria, iluminação do teclado e carregamento USB</summary>
+
+Pressione <kbd>Tab</kbd> para alternar entre o painel de desempenho e os ajustes do dispositivo.
+
+![Tela Dispositivo com limite de carga de 80%, temporizador de 30 segundos e carga USB com o PC desligado desativada](docs/screenshots/dispositivos.png)
+
+</details>
+
 ## Compatibilidade e instalação
 
 ### Modelos suportados e testes físicos

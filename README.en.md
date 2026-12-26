@@ -4,6 +4,17 @@
 
 Version 0.4.0 identifies Acer Nitro laptops and enables hardware control through verified profiles. The Rust WMI/ACPI backend works without Node.js, the Acer SDK, the NitroSense app or its services. Windows PowerShell handles inventory, installation, shortcuts and legacy startup tasks.
 
+![ANV15-51 dashboard in Windows Terminal showing temperatures, fan speeds and Balanced mode](docs/screenshots/dashboard.png)
+
+<details>
+<summary>View battery, keyboard backlight and USB charging settings</summary>
+
+Press <kbd>Tab</kbd> to switch between the performance dashboard and device settings.
+
+![Device settings with an 80% charge limit, a 30-second backlight timeout and power-off USB charging disabled](docs/screenshots/devices.png)
+
+</details>
+
 ## Compatibility and setup
 
 ### Supported models and hardware tests
