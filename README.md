@@ -2,7 +2,15 @@
 
 **Português do Brasil** · [English](README.en.md)
 
-A versão 0.4.0 identifica notebooks Acer Nitro pelo terminal e aplica controles por perfil de hardware validado. Usa Rust e WMI/ACPI sem Node.js, SDK, aplicativo ou serviços do NitroSense. O Windows PowerShell atende ao inventário, à instalação, aos atalhos e às tarefas de inicialização.
+A versão 0.5.0 identifica notebooks Acer Nitro pelo terminal e aplica controles por perfil de hardware validado. Usa Rust e WMI/ACPI sem Node.js, SDK, aplicativo ou serviços do NitroSense. O Windows PowerShell atende ao inventário, à instalação, aos atalhos e às tarefas de inicialização.
+
+![Interface gráfica do NitroSense com tema monocromático e dados simulados](docs/screenshots/gui.png)
+
+[Baixe a versão 0.5.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.5.0). O atalho **NitroSense** abre a interface gráfica. Se você já usa o atalho antigo, a atualização faz a troca automaticamente. Para o terminal, execute `nitrosense tui`.
+
+Na versão portátil, extraia o ZIP inteiro e abra `NitroSense-GUI\bin\nitrosense-gui.exe`. Veja o [guia da interface gráfica](docs/gui.md).
+
+## Interface de terminal
 
 ![Painel do ANV15-51 no Windows Terminal com temperaturas, rotações das ventoinhas e modo Equilibrado ativo](docs/screenshots/painel.png)
 
@@ -19,7 +27,7 @@ Pressione <kbd>Tab</kbd> para alternar entre o painel de desempenho e os ajustes
 
 ### Modelos suportados e testes físicos
 
-A versão 0.4.0 para Windows x64 oferece controles de hardware em quatro modelos Nitro V 15. A disponibilidade de cada recurso depende das verificações de hardware e firmware.
+A versão 0.5.0 para Windows x64 oferece controles de hardware em quatro modelos Nitro V 15. A disponibilidade de cada recurso depende das verificações de hardware e firmware.
 
 | Modelo | Placa e BIOS | Suporte | Teste físico |
 |---|---|---|---|
@@ -100,9 +108,11 @@ Na instalação pelo Setup, o atalho usa `nitrosense-login.exe` para restaurar a
 
 Ao compilar do zero com Rust para `x86_64-pc-windows-gnu`, confira se as ferramentas do MinGW-w64, incluindo `dlltool.exe` e o montador `as.exe`, estão no `PATH`. O instalador pré-compilado dispensa essas ferramentas. Veja os [resultados da auditoria da 0.4.0](docs/auditoria-0.4.0.md).
 
+Para gerar o instalador, prepare o [ambiente GTK4 UCRT64](docs/gui.md).
+
 ~~~powershell
 cargo test --locked
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -BuildSetup
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -BuildSetup -GtkRoot C:\msys64\ucrt64
 ~~~
 
 O instalador é verificado em um perfil temporário. Consulte os [testes físicos da 0.4.0](docs/testes-fisicos-0.4.0.md) e a [investigação inicial do ANV15-51](docs/investigacao-anv15-51.md).

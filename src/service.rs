@@ -95,7 +95,7 @@ fn command(path: &str) -> Command {
 
 // Only the dashboard and the opt-in login shortcut may request interactive UAC.
 // Normal CLI and JSON calls always stay in the caller's security context.
-pub fn request_admin(login: bool) -> AppResult<bool> {
+pub fn request_admin(args: &'static str) -> AppResult<bool> {
     use std::{
         os::windows::ffi::OsStrExt,
         ptr::{null, null_mut},
@@ -111,7 +111,6 @@ pub fn request_admin(login: bool) -> AppResult<bool> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let path: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
     let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
-    let args = if login { "persist apply" } else { "tui" };
     let result = unsafe {
         winapi::um::shellapi::ShellExecuteW(
             null_mut(),
@@ -119,7 +118,7 @@ pub fn request_admin(login: bool) -> AppResult<bool> {
             path.as_ptr(),
             wide(args).as_ptr(),
             null(),
-            if login { 0 } else { 1 },
+            if args == "persist apply" { 0 } else { 1 },
         )
     };
     if (result as isize) <= 32 {

@@ -167,6 +167,17 @@ pub fn ensure() -> AppResult<()> {
         return Ok(());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // Both packages put the GTK runtime under NitroSense-GUI/bin. Keep
+    // the monitor in the lightweight CLI that setup can stop on upgrade.
+    #[cfg(feature = "desktop")]
+    let exe = if exe.ends_with("NitroSense-GUI/bin/nitrosense-gui.exe") {
+        exe.ancestors()
+            .nth(3)
+            .ok_or("Missing GUI root")?
+            .join("nitrosense.exe")
+    } else {
+        exe
+    };
     // Do not inherit redirected pipes: a shell capturing JSON must see EOF as
     // soon as the command exits, even though the monitor remains alive.
     let application: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();

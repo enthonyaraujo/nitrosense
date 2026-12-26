@@ -3,7 +3,9 @@ $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 $dir = Join-Path $root 'npm'
 $exe = Join-Path $dir 'nitrosense.exe'
-$file = Join-Path $root 'NitroSense CLI.lnk'
+$gui = Join-Path $dir 'NitroSense-GUI\bin\nitrosense-gui.exe'
+$legacy = Join-Path $root 'NitroSense CLI.lnk'
+$file = Join-Path $root 'NitroSense.lnk'
 $shell = New-Object -ComObject WScript.Shell
 $setup = Join-Path $root 'install.ps1'
 function Invoke-TestInstall {
@@ -18,18 +20,27 @@ try {
     $env:APPDATA = $root
     $env:LOCALAPPDATA = $root
     $env:Path = "$dir;$oldPath"
-    foreach ($name in 'install.ps1','dist\nitrosense.exe','dist\nitrosense-login.exe') {
+    foreach ($name in 'install.ps1','dist\nitrosense.exe','dist\nitrosense-login.exe','dist\gui.zip') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $root
     }
-    Invoke-TestInstall -Create
+    # Simulate the previous marker format and TUI shortcut, without installing GTK.
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    Copy-Item "$root\nitrosense.exe" $exe
+    @{sha256=(Get-FileHash $exe).Hash} | ConvertTo-Json | Set-Content "$dir\nitrosense-cli.install.json"
+    $old = $shell.CreateShortcut($legacy)
+    $old.TargetPath = $exe
+    $old.Arguments = 'tui'
+    $old.Save()
+    Invoke-TestInstall
+    if ((Test-Path $legacy) -or !(Test-Path $file) -or !(Test-Path $gui)) { throw 'Migration failed.' }
     $link = $shell.CreateShortcut($file)
     $link.IconLocation = "$env:WINDIR\System32\shell32.dll,1"
     $link.Description = 'Test description'
     $link.Save()
     Invoke-TestInstall
     $link = $shell.CreateShortcut($file)
-    if ($link.IconLocation -ne "$exe,0" -or $link.TargetPath -ne $exe -or
-        $link.Arguments -ne 'tui' -or $link.Description -ne 'Test description') {
+    if ($link.IconLocation -ne "$gui,0" -or $link.TargetPath -ne $gui -or
+        $link.Arguments -ne '' -or $link.Description -ne 'Test description') {
         throw 'Managed shortcut was not refreshed correctly.'
     }
     $link.Arguments = 'status'
