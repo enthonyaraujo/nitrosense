@@ -34,4 +34,8 @@ Em um novo ciclo na tomada, o comando `mode performance --wmi` ativou Desempenho
 
 No ciclo com Desempenho salvo para a tomada, o CLI confirmou +100 MHz no núcleo P0 e +0 MHz na VRAM antes da suspensão S3. Após os eventos 42 e 107, o mesmo monitor registrou `Verified ac: mode performance, fan auto.`. Duas leituras de `v15-check` separadas por pelo menos três segundos confirmaram +100/+0 MHz sem intervenção manual ou acúmulo observado. Ao encerrar o teste, o CLI salvou Equilibrado novamente na tomada e confirmou +0/+0 MHz. A preferência da bateria permaneceu em Equilibrado.
 
-A hibernação estava desativada e permaneceu assim. Ainda faltam a entrada no Windows após reinicialização e a verificação física da porta USB com o notebook desligado. Os resultados valem para a configuração acima. As variantes de +200 MHz na VRAM e os demais modelos da família permanecem sem confirmação física.
+### Reinicialização e login na tomada
+
+Antes de reiniciar, o CLI salvou Silencioso na tomada e aplicou Equilibrado apenas na sessão. O Windows iniciou às 14h36min35s. Um único monitor iniciou às 14h37min00s e o registro de restauração confirmou Silencioso e Automático às 14h37min03s. A leitura do firmware confirmou esses valores e ajustes de GPU e VRAM zerados. O usuário viu uma janela breve do CLI. O atalho executa `--login` minimizado e o monitor continua em segundo plano. Após a verificação, o CLI restaurou e salvou Equilibrado na tomada.
+
+A hibernação estava desativada e permaneceu assim. Ainda falta verificar a alimentação física da porta USB com o notebook desligado. Os resultados valem para a configuração acima. As variantes de +200 MHz na VRAM e os demais modelos da família permanecem sem confirmação física.
