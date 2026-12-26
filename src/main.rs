@@ -1,6 +1,8 @@
 mod control;
 mod device;
 mod fan;
+#[cfg(feature = "gui")]
+mod gui;
 mod hardware;
 mod persist;
 mod power;
@@ -16,7 +18,10 @@ use service::Session;
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
+#[cfg(not(feature = "gui"))]
 const HELP: &str = include_str!("help.txt");
+#[cfg(feature = "gui")]
+const HELP: &str = concat!(include_str!("help.txt"), "\nGTK4:\n  gui                  Open the dashboard (administrator terminal)\n  gui --preview        Simulate controls without hardware access\n");
 
 #[derive(Debug, PartialEq)]
 enum Action {
@@ -220,6 +225,10 @@ fn render(action: &Action, v: &Value) -> String {
 }
 
 fn run(args: &[&str], machine: bool) -> AppResult<()> {
+    #[cfg(feature = "gui")]
+    if !machine && matches!(args, ["gui"] | ["gui", "--preview"]) {
+        return gui::run(args.len() == 2);
+    }
     let action = parse(args, machine)?;
     let result = match &action {
         Action::Detect => model::detect()?,
@@ -249,8 +258,6 @@ fn run(args: &[&str], machine: bool) -> AppResult<()> {
             return tui::run(name, basic).map_err(|e| e.to_string());
         }
         Action::Hardware => service::hardware()?,
-        Action::Settings => device::settings(),
-        Action::Device(key, op) => device::execute(key, op)?,
         Action::Startup(operation) => {
             if operation == "disable" {
                 model::require_profile()?;
@@ -260,19 +267,10 @@ fn run(args: &[&str], machine: bool) -> AppResult<()> {
         Action::Persist(operation) => persist::run(operation)?,
         Action::Power(operation) => power::command(operation)?,
         Action::Profiles => control::profiles()?,
-        Action::Status if model::basic_model().is_some() => v15::check()?,
         Action::Rpm if model::basic_model().is_some() => v15::check()?["rpm"].take(),
-        Action::Custom(rpm) if model::basic_model().is_some() => v15::custom(*rpm)?,
-        Action::Change(kind, target) if model::basic_model().is_some() => {
-            v15::change(*kind, target)?
-        }
-        Action::Status => control::status(&mut Session::open()?)?,
         Action::Rpm => control::rpm(&mut Session::open()?)?,
-        Action::Custom(rpm) => persist::custom(&mut Session::open()?, *rpm)?,
         Action::DirectMode(target) => service::direct_mode(target)?,
-        Action::Change(setting, target) => {
-            persist::remember(&mut Session::open()?, *setting, target)?
-        }
+        other => dashboard_action(other)?,
     };
     if matches!(&action, Action::Startup(_)) && result["status"] == "unverified" {
         return Err(label(&result, "message").to_owned());
@@ -291,6 +289,24 @@ fn run(args: &[&str], machine: bool) -> AppResult<()> {
         return Err("Some device settings were unavailable.".into());
     }
     Ok(())
+}
+
+fn dashboard_action(action: &Action) -> AppResult<Value> {
+    match action {
+        Action::Settings => Ok(device::settings()),
+        Action::Device(key, op) => device::execute(key, op),
+        Action::Status if model::basic_model().is_some() => v15::check(),
+        Action::Custom(rpm) if model::basic_model().is_some() => v15::custom(*rpm),
+        Action::Change(kind, target) if model::basic_model().is_some() => {
+            v15::change(*kind, target)
+        }
+        Action::Status => control::status(&mut Session::open()?),
+        Action::Custom(rpm) => persist::custom(&mut Session::open()?, *rpm),
+        Action::Change(setting, target) => {
+            persist::remember(&mut Session::open()?, *setting, target)
+        }
+        _ => Err("Unsupported dashboard action".into()),
+    }
 }
 
 fn main() -> ExitCode {

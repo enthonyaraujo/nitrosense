@@ -13,7 +13,11 @@ path = "src/main.rs"
 name = "nitrosense-login"
 path = "src/login.rs"
 
+[features]
+gui = ["dep:gtk"]
+
 [dependencies]
+gtk = { package = "gtk4", version = "0.11.5", optional = true, features = ["v4_8"] }
 crossterm = "0.28.1"
 serde_json = "1.0"
 winapi = { version = "0.3.9", features = ["wbemcli", "combaseapi", "oleauto", "winbase", "winreg", "libloaderapi", "synchapi", "errhandlingapi", "handleapi", "processthreadsapi", "shellapi", "sysinfoapi"] }
