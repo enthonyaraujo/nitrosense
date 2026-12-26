@@ -72,7 +72,7 @@ Em `v15-check --json`, compare `performanceTarget` (meta da Acer) com `gpuOffset
 nitrosense models
 nitrosense detect
 nitrosense detect --json
-nitrosense tui
+nitrosense
 nitrosense status --json
 nitrosense hardware
 nitrosense rpm

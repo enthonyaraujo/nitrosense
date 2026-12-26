@@ -9,7 +9,7 @@ O NitroSense CLI agora inclui uma interface gráfica em Rust e GTK4, com tema pr
 - Acompanhe temperaturas, RPM e as últimas 120 leituras no painel.
 - Selecione o modo de energia e controle as ventoinhas em automático, máximo ou por metas de RPM.
 - Use a engrenagem para abrir e fechar os ajustes de bateria, temporizador do teclado e carga USB. O painel permanece aberto durante a confirmação.
-- O atalho **NitroSense** abre a GUI. A atualização migra o antigo atalho da TUI quando ele existe. Use `nitrosense tui` para abrir a interface de terminal.
+- O atalho **NitroSense** abre a GUI. A atualização migra o antigo atalho da TUI quando ele existe. Use `nitrosense` ou `nitrosense tui` para abrir a interface de terminal.
 
 ### Instalação
 

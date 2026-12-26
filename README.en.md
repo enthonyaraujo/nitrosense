@@ -8,7 +8,7 @@ Available controls depend on the laptop model and BIOS. The Rust backend uses WM
 
 ![NitroSense monochrome dashboard with simulated data](docs/screenshots/gui.png)
 
-[Download 0.5.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.5.0). The **NitroSense** shortcut opens the GUI in Brazilian Portuguese. Setup migrates the previous TUI shortcut on upgrade. Run `nitrosense tui` for the terminal interface.
+[Download 0.5.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.5.0). The **NitroSense** shortcut opens the GUI in Brazilian Portuguese. Setup migrates the previous TUI shortcut on upgrade. Run `nitrosense` to open the terminal interface. `nitrosense tui` also works.
 
 For portable use, extract the entire ZIP and open `NitroSense-GUI\bin\nitrosense-gui.exe`. See the [GUI guide in Portuguese](docs/gui.md).
 
@@ -72,7 +72,7 @@ In `v15-check --json`, compare `performanceTarget` (Acer target) with `gpuOffset
 nitrosense models
 nitrosense detect
 nitrosense detect --json
-nitrosense tui
+nitrosense
 nitrosense status --json
 nitrosense hardware
 nitrosense rpm
