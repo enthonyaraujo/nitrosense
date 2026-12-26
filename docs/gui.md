@@ -1,6 +1,8 @@
-# Interface GTK4 experimental para Windows x64
+# Interface GTK4 para Windows x64
 
-A GUI é opcional. A compilação padrão do CLI e o instalador continuam sem GTK. O comando `gui` existe apenas com a feature Cargo de mesmo nome.
+O instalador 0.5.0 inclui as bibliotecas GTK. Abra a GUI pelo atalho **NitroSense** ou pelo executável `%APPDATA%\npm\NitroSense-GUI\bin\nitrosense-gui.exe`. Na versão portátil, abra `NitroSense-GUI\bin\nitrosense-gui.exe` na pasta extraída. A GUI solicita elevação para acessar o hardware. A TUI permanece disponível por `nitrosense tui`.
+
+A compilação padrão do CLI continua sem GTK. A feature `gui` habilita o comando de desenvolvimento e `desktop` gera a versão gráfica sem console. Para montar o instalador completo, use `.\install.ps1 -BuildSetup -GtkRoot C:\msys64\ucrt64` após preparar o ambiente abaixo.
 
 ## Preparação
 
