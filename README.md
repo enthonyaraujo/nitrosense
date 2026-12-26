@@ -6,7 +6,21 @@ Version 0.4.0 identifies Acer Nitro laptops and enables hardware control through
 
 ## Compatibility and setup
 
-- Windows x64. The catalog covers 60 names found in Acer packages. The full profile is verified on **Nitro ANV15-51, Sportage_RTH board, BIOS V1.60**. Experimental basic controls are available for eligible Nitro V 15 systems. Other models remain inventory-only.
+### Supported models and hardware tests
+
+Version 0.4.0 for Windows x64 offers hardware controls on four Nitro V 15 models. Each feature depends on hardware and firmware checks.
+
+| Model | Board and BIOS | Support | Tested on hardware |
+|---|---|---|---|
+| **ANV15-51** | Sportage_RTH, V1.60 | Full | ✅ [RTX 3050 Laptop 6 GB](docs/testes-fisicos-0.4.0.md) |
+| ANV15-51 | Sportage_RTH, other V1.xx and V2.xx revisions | Experimental | Pending |
+| ANV15-41 | V1.xx or V2.xx | Experimental | Pending |
+| ANV15-42 | V1.xx or V2.xx | Experimental | Pending |
+| ANV15-52 | V1.xx or V2.xx | Experimental | Pending |
+| Other 56 [catalog models](docs/nitrosense-models.csv) | — | Inventory only | — |
+
+### Check compatibility and install
+
 - Use `nitrosense detect --json` to inspect hardware identity, PCI IDs, WMI instances and signatures. A `match` in `interfaceEvidence` confirms expected methods only. Firmware command semantics require independent testing. If `issues` reports restricted access, retry in an elevated terminal. See the [model investigation (Portuguese)](docs/compatibilidade-nitrosense.md).
 - Performance requires AC, an NVIDIA driver with NVML and one of the 12 documented PCI combinations. Only the RTX 3050 Laptop 6 GB (25AC/171E1025) has been tested on hardware. Other combinations are experimental.
 - Run `dist\NitroSense-CLI-Setup.exe` or use `dist\nitrosense.exe` directly. Use an administrator terminal for hardware commands. The dashboard and login shortcut may request Windows administrator approval.
@@ -14,8 +28,6 @@ Version 0.4.0 identifies Acer Nitro laptops and enables hardware control through
 - When available, a summary of the Acer scenarios is imported once into `%LOCALAPPDATA%\NitroSense-CLI\preferences\profiles.json`. Portable users should run `nitrosense profiles` before removing the Acer app. The active scenario is a snapshot. Use `status` for live settings.
 
 ## Experimental Nitro V 15 controls
-
-ANV15-41, ANV15-42, ANV15-51 and ANV15-52 with V1.xx or V2.xx BIOS strings are candidates. ANV15-51 requires the Sportage_RTH board. Its V1.60 revision keeps the full profile. A BIOS version alone cannot enable control.
 
 In an administrator terminal run `nitrosense detect --json` for metadata and `nitrosense v15-check --json` for a read-only firmware check. The latter reports the control profile, mode mask, temperatures, RPM and basic options for the current power source.
 
