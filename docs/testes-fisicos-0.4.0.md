@@ -26,4 +26,8 @@ A falha foi reproduzida com `--verify` em perfil temporário. A correção em `S
 
 A 0.4.0 permaneceu instalada. Os hashes das preferências de modo, ventoinhas, idioma, perfis importados e atalho de login coincidiram com o backup da 0.3.0. Os registros do último evento de energia e da última restauração foram atualizados normalmente.
 
-O Windows ofereceu suspensão S3. O usuário preferiu adiar esse teste. A hibernação estava desativada e permaneceu assim. Ainda faltam a entrada no Windows após reinicialização e a verificação física da porta USB com o notebook desligado. Os resultados valem para a configuração acima. A retomada em Desempenho, as variantes de +200 MHz na VRAM e os demais modelos da família permanecem sem confirmação física.
+### Suspensão S3 na tomada
+
+O Windows registrou dois pares de eventos Kernel-Power 42 e 107, com estado efetivo e de retorno 4 (S3). O monitor manteve o mesmo PID e horário de início. Após a última retomada, o registro de energia foi atualizado com a confirmação de Equilibrado e ventoinhas automáticas. A consulta independente pelo comando `v15-check` confirmou esses valores, CPU a 4.170 RPM, GPU a 3.809 RPM e ajustes de núcleo e VRAM em zero. O perfil inicial já era Equilibrado, portanto o teste confirma a retomada e a verificação das preferências, sem demonstrar a remoção de um overclock ativo durante a suspensão.
+
+A hibernação estava desativada e permaneceu assim. Ainda faltam a entrada no Windows após reinicialização e a verificação física da porta USB com o notebook desligado. Os resultados valem para a configuração acima. A retomada em Desempenho, as variantes de +200 MHz na VRAM e os demais modelos da família permanecem sem confirmação física.
