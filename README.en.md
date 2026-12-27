@@ -8,7 +8,7 @@ Available controls depend on the laptop model and BIOS. The Rust backend uses WM
 
 ![NitroSense charcoal and orange dashboard with simulated data](docs/screenshots/gui-en.png)
 
-[Download 0.5.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.5.0). In the development build, choose English or Brazilian Portuguese in the graphical installer. Both the GUI and TUI use this setting. To change it, run setup again and select **Update or reinstall**.
+[Download 0.6.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.6.0). Choose English or Brazilian Portuguese in the graphical installer. Both the GUI and TUI use this setting. To change it, run setup again and select **Update or reinstall**.
 
 The **NitroSense** shortcut opens the GUI. Setup migrates the previous TUI shortcut on upgrade. Run `nitrosense` to open the terminal interface. `nitrosense tui` also works.
 
@@ -31,7 +31,7 @@ Press <kbd>Tab</kbd> to switch between the performance dashboard and device sett
 
 ### Supported models and hardware tests
 
-Version 0.5.0 for Windows x64 offers hardware controls on four Nitro V 15 models. Each feature depends on hardware and firmware checks.
+Version 0.6.0 for Windows x64 offers hardware controls on four Nitro V 15 models. Each feature depends on hardware and firmware checks.
 
 | Model | Board and BIOS | Support | Tested on hardware |
 |---|---|---|---|

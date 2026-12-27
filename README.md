@@ -8,7 +8,7 @@ Os controles disponíveis dependem do modelo e da BIOS. O projeto usa Rust e WMI
 
 ![Interface gráfica do NitroSense com tema grafite e laranja e dados simulados](docs/screenshots/gui.png)
 
-[Baixe a versão 0.5.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.5.0). Na versão de desenvolvimento, escolha Português (Brasil) ou English no instalador gráfico. A GUI e a TUI usam a mesma escolha. Para mudar, execute o instalador novamente e selecione **Atualizar ou reinstalar**.
+[Baixe a versão 0.6.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.6.0). Escolha Português (Brasil) ou English no instalador gráfico. A GUI e a TUI usam a mesma escolha. Para mudar, execute o instalador novamente e selecione **Atualizar ou reinstalar**.
 
 O atalho **NitroSense** abre a interface gráfica. Se você já usa o atalho antigo, a atualização faz a troca automaticamente. Para o terminal, execute `nitrosense` ou `nitrosense tui`.
 
@@ -31,7 +31,7 @@ Pressione <kbd>Tab</kbd> para alternar entre o painel de desempenho e os ajustes
 
 ### Modelos suportados e testes físicos
 
-A versão 0.5.0 para Windows x64 oferece controles de hardware em quatro modelos Nitro V 15. A disponibilidade de cada recurso depende das verificações de hardware e firmware.
+A versão 0.6.0 para Windows x64 oferece controles de hardware em quatro modelos Nitro V 15. A disponibilidade de cada recurso depende das verificações de hardware e firmware.
 
 | Modelo | Placa e BIOS | Suporte | Teste físico |
 |---|---|---|---|
