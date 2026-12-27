@@ -142,11 +142,11 @@ try {
         Build-NitroCli
         $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
         $output = '.\dist\NitroSense-Setup.exe'
-        Invoke-Checked $compiler @('/nologo','/codepage:65001','/optimize+','/platform:x64',
+        Invoke-Checked $compiler @('/nologo','/codepage:65001','/optimize+','/platform:x64','/target:winexe','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll',
             "/out:$output",'/win32icon:assets\nitrosense-cli.ico',
             '/resource:dist\nitrosense.exe,nitrosense.exe','/resource:dist\nitrosense-login.exe,nitrosense-login.exe',
             '/resource:dist\gui.zip,gui.zip','/resource:install.ps1,install.ps1','Setup.cs')
-        Invoke-Checked $output @('--verify')
+        if ((Start-Process -FilePath $output -ArgumentList "--verify" -Wait -PassThru -WindowStyle Hidden).ExitCode -ne 0) { throw "Setup verification failed." }
         return
     }
     $dir = Join-Path $env:APPDATA 'npm'
