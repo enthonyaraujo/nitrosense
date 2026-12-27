@@ -50,14 +50,6 @@ pub fn portuguese() -> bool {
         == Some("pt-BR")
 }
 
-pub fn save_language(pt: bool) -> AppResult<()> {
-    write(
-        &directory()?,
-        "language.txt",
-        if pt { "pt-BR" } else { "en" },
-    )
-}
-
 fn source(hw: &mut impl Acer) -> AppResult<&'static str> {
     match control::power(&hw.get("power")?)? {
         "ac" => Ok("ac"),
@@ -109,10 +101,11 @@ pub fn remember(hw: &mut impl Acer, kind: Setting, target: &str) -> AppResult<Va
     remember_at(&directory()?, hw, kind, target, thread::sleep)
 }
 
-pub fn custom(hw: &mut impl Acer, rpm: [u64; 2]) -> AppResult<Value> {
+pub fn custom(hw: &mut impl Acer, rpm: [fan::Target; 2]) -> AppResult<Value> {
     let dir = directory()?;
     let supply = source(hw)?;
     crate::power::ensure()?;
+    crate::power::check_fan_support(rpm)?;
     let mut result = fan::tune(hw, rpm, supply, thread::sleep)?;
     check(hw, supply)?;
     write(

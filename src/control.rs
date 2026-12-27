@@ -16,6 +16,9 @@ pub trait Acer {
     fn get(&mut self, op: &str) -> AppResult<Value> {
         self.call(op, Value::Null)
     }
+    fn fan_curve(&self) -> Option<[crate::fan::Curve; 2]> {
+        None
+    }
     fn cancel_performance(&mut self) -> AppResult<()> {
         Ok(())
     }
@@ -190,6 +193,7 @@ pub fn status(acer: &mut impl Acer) -> AppResult<Value> {
         }
     }
     if let Some(percent) = crate::fan::manual(&current) {
+        state["fanManual"] = json!(percent.map(|p| p != crate::fan::AUTO));
         state["fanPreference"] = json!(crate::fan::saved(percent));
     }
     if let Ok(t) = acer.get("temperatures") {
@@ -291,7 +295,13 @@ fn apply_and_verify(
             )?;
         }
     }
-    for ms in [500, 2500] {
+    // Auto has no target RPM to settle. Confirm the behavior twice.
+    let delays = if setting == Setting::Fan && code == 0 {
+        [150, 350]
+    } else {
+        [500, 2500]
+    };
+    for ms in delays {
         wait(Duration::from_millis(ms));
         if performance && power(&acer.get("power")?)? != "ac" {
             return Err("AC disconnected during performance change.".into());

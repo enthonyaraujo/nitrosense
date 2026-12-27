@@ -15,6 +15,38 @@ function Invoke-Checked([string]$Program, [string[]]$Options) {
         throw (Get-SetupText "$Program $Options failed ($LASTEXITCODE)" "Falha ao executar $Program $Options ($LASTEXITCODE)")
     }
 }
+function Get-ManagedAcerTasks([string]$Executable) {
+    $raw = & $Executable startup status --json 2>$null
+    if ($LASTEXITCODE -ne 0) { throw 'Startup inventory failed.' }
+    $status = $raw | ConvertFrom-Json
+    if ($status.status -notin 'enabled','disabled','not found' -or
+        $status.entries -isnot [array] -or $status.errors.Count -gt 0) {
+        throw 'Invalid startup inventory.'
+    }
+    foreach ($entry in $status.entries) {
+        if ($entry.managed -isnot [bool]) { throw 'Unknown task ownership.' }
+        if ($entry.managed) { $entry }
+    }
+}
+function Restore-NitroStartup([string]$Executable) {
+    $tasks = Join-Path $env:LOCALAPPDATA 'NitroSense-CLI\startup'
+    if (!(Test-Path -LiteralPath $tasks) -or !(Get-ChildItem -LiteralPath $tasks -File -Filter '*.disabled')) { return }
+    try {
+        # A hash alone cannot identify a deleted or modified Acer task.
+        # Older CLIs also return an error after restoring all matching tasks
+        # when an unrelated stale marker remains. Verify the live state.
+        if (@(Get-ManagedAcerTasks $Executable).Count) {
+            try { & $Executable startup restore 2>$null | Out-Null }
+            catch { Write-Verbose $_.Exception.Message }
+            if (@(Get-ManagedAcerTasks $Executable).Count) { throw 'Restore not confirmed.' }
+        }
+    } catch {
+        throw (Get-SetupText 'Unable to verify or restore Acer startup tasks. Run setup as administrator and try again.' 'Não foi possível verificar ou restaurar tarefas da Acer. Execute o instalador como administrador e tente novamente.')
+    }
+    if (Get-ChildItem -LiteralPath $tasks -File -Filter '*.disabled') {
+        Write-Warning (Get-SetupText 'Unmatched Acer task records were preserved.' 'Registros de tarefas da Acer sem correspondência foram preservados.')
+    }
+}
 function New-NitroShortcut([string]$Desktop, [string]$Executable) {
     $file = Join-Path $Desktop 'NitroSense.lnk'
     $shell = New-Object -ComObject WScript.Shell
@@ -142,11 +174,11 @@ try {
         Build-NitroCli
         $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
         $output = '.\dist\NitroSense-Setup.exe'
-        Invoke-Checked $compiler @('/nologo','/codepage:65001','/optimize+','/platform:x64',
+        Invoke-Checked $compiler @('/nologo','/codepage:65001','/optimize+','/platform:x64','/target:winexe','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll',
             "/out:$output",'/win32icon:assets\nitrosense-cli.ico',
             '/resource:dist\nitrosense.exe,nitrosense.exe','/resource:dist\nitrosense-login.exe,nitrosense-login.exe',
             '/resource:dist\gui.zip,gui.zip','/resource:install.ps1,install.ps1','Setup.cs')
-        Invoke-Checked $output @('--verify')
+        if ((Start-Process -FilePath $output -ArgumentList "--verify" -Wait -PassThru -WindowStyle Hidden).ExitCode -ne 0) { throw "Setup verification failed." }
         return
     }
     $dir = Join-Path $env:APPDATA 'npm'
@@ -212,10 +244,7 @@ try {
     }
     if ($Remove) {
         if (!$installed) { throw (Get-SetupText 'NitroSense is not installed.' 'O NitroSense não está instalado.') }
-        $tasks = Join-Path $env:LOCALAPPDATA 'NitroSense-CLI\startup'
-        if ((Test-Path -LiteralPath $tasks) -and (Get-ChildItem -LiteralPath $tasks -Filter '*.disabled')) {
-            Invoke-Checked $exe @('startup','restore') | Out-Null
-        }
+        Restore-NitroStartup $exe
         $login = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\NitroSense CLI - Restore.lnk'
         Remove-NitroShortcut $login $exe '--login'
         Remove-NitroShortcut $login $exe 'persist apply'

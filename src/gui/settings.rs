@@ -1,3 +1,4 @@
+use super::tr;
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::{active, button, device, label, Action, Queue, Row};
 use gtk::{
@@ -38,11 +39,11 @@ impl Drawer {
     pub fn new(
         header: &gtk::HeaderBar,
         overlay: &gtk::Overlay,
-        scroll: &gtk::ScrolledWindow,
+        content: &Row,
         queue: &Queue,
     ) -> Self {
         let gear = Button::from_icon_name("emblem-system-symbolic");
-        gear.set_tooltip_text(Some("Configurações"));
+        gear.set_tooltip_text(Some(tr("Settings", "Configurações")));
         header.pack_end(&gear);
 
         let panel = gtk::ScrolledWindow::builder()
@@ -56,13 +57,13 @@ impl Drawer {
         body.add_css_class("drawer-body");
         panel.set_child(Some(&body));
         overlay.add_overlay(&panel);
-        let title = label("Configurações", "drawer-title");
+        let title = label(tr("Settings", "Configurações"), "drawer-title");
         title.set_xalign(0.);
         body.append(&title);
         let hardware = Row::new(Vertical, 12);
         body.append(&hardware);
         let opened = panel.clone();
-        let background = scroll.clone();
+        let background = content.clone();
         gear.connect_clicked(move |button| {
             let show = !opened.is_visible();
             opened.set_visible(show);
@@ -76,9 +77,12 @@ impl Drawer {
         });
         let mut rows = Vec::new();
         for (name, key) in [
-            "Limite de carga (80%)",
-            "Apagar teclado após 30 s",
-            "Carga USB com o PC desligado",
+            tr("Battery charge limit (80%)", "Limite de carga (80%)"),
+            tr(
+                "Turn off keyboard backlight after 30 s",
+                "Apagar teclado após 30 s",
+            ),
+            tr("Power-off USB charging", "Carga USB com o PC desligado"),
         ]
         .into_iter()
         .zip(device::KEYS)
@@ -130,7 +134,7 @@ impl Drawer {
                 self.feedback.set_text("");
                 row.spinner.set_visible(true);
                 row.spinner.start();
-                row.button.set_label("Aplicando…");
+                row.button.set_label(tr("Applying…", "Aplicando…"));
             }
         }
     }
@@ -142,7 +146,7 @@ impl Drawer {
         for r in &self.rows {
             r.spinner.stop();
             r.spinner.set_visible(false);
-            r.button.set_label("Indisponível");
+            r.button.set_label(tr("Unavailable", "Indisponível"));
             active(&r.button, false);
         }
     }
@@ -154,9 +158,9 @@ impl Drawer {
             let enabled = row["enabled"].as_bool();
             r.enabled.set(enabled.unwrap_or_default());
             r.button.set_label(match enabled {
-                Some(true) => "Ligado",
-                Some(false) => "Desligado",
-                None => "Indisponível",
+                Some(true) => tr("On", "Ligado"),
+                Some(false) => tr("Off", "Desligado"),
+                None => tr("Unavailable", "Indisponível"),
             });
             active(&r.button, r.enabled.get());
             r.button
@@ -167,11 +171,17 @@ impl Drawer {
         if let Some((key, wanted)) = self.pending.take() {
             self.feedback.set_text(error.unwrap_or_else(|| {
                 if values[key]["enabled"].as_bool() != Some(wanted) {
-                    "Não foi possível confirmar a alteração."
+                    tr(
+                        "Could not verify the change.",
+                        "Não foi possível confirmar a alteração.",
+                    )
                 } else if demo {
-                    "Alteração simulada."
+                    tr("Simulated change.", "Alteração simulada.")
                 } else {
-                    "Alteração confirmada pelo dispositivo."
+                    tr(
+                        "Device confirmed the change.",
+                        "Alteração confirmada pelo dispositivo.",
+                    )
                 }
             }));
         } else {

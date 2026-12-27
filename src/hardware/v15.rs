@@ -7,7 +7,7 @@ use std::{thread, time::Duration};
 
 pub(super) const INSTANCE: &str = r"ACPI\PNP0C14\APGe_0";
 
-trait Firmware {
+pub(super) trait Firmware {
     fn power(&self) -> AppResult<&'static str>;
     fn get(&self, method: &str, input: u32) -> AppResult<u64>;
     fn set(&self, method: &str, input: u64) -> AppResult<()>;
@@ -32,6 +32,7 @@ struct State {
     power: &'static str,
     mode: u64,
     fan: u64,
+    behavior: u64,
     percent: [u64; 2],
     rpm: [u64; 2],
     temperatures: [u64; 2],
@@ -48,19 +49,13 @@ impl State {
         if !matches!(mode, 0 | 1 | 4 | 6) {
             return Err("V15: unknown mode.".into());
         }
-        let fan = match hw.get("GetGamingFanBehavior", 9)? {
-            0x41 => 0,
-            0x82 => 1,
-            0xc3 => 2,
-            _ => return Err("V15: unexpected fan layout.".into()),
-        };
+        let behavior = hw.get("GetGamingFanBehavior", 9)?;
+        let fan = super::decode_behavior(behavior)?;
         let percent = [
             hw.get("GetGamingFanSpeed", 1)?,
             hw.get("GetGamingFanSpeed", 4)?,
         ];
-        if percent.iter().any(|&p| p > 100) {
-            return Err("V15: invalid fan channel.".into());
-        }
+        let percent = super::active_percent(behavior, percent)?;
         let sensor = |id| hw.get("GetGamingSysInfo", id).map(|n| n & 0xffff);
         let rpm = [sensor(0x201)?, sensor(0x601)?];
         let temperatures = [sensor(0x101)?, sensor(0xa01)?];
@@ -74,6 +69,7 @@ impl State {
             power,
             mode,
             fan,
+            behavior,
             percent,
             rpm,
             temperatures,
@@ -92,7 +88,9 @@ impl State {
             json!(["auto", "max", "custom"])
         };
         if self.fan == 2 {
-            status["percent"] = json!({"cpu":self.percent[0],"gpu":self.percent[1]});
+            let [cpu, gpu] = self.percent.map(|v| (v != crate::fan::AUTO).then_some(v));
+            status["percent"] = json!({"cpu":cpu,"gpu":gpu});
+            status["fanManual"] = json!(self.percent.map(|p| p != crate::fan::AUTO));
             status["fanPreference"] = json!(crate::fan::saved(self.percent));
         }
         status
@@ -146,7 +144,7 @@ fn apply_state(
     };
     if previous != code {
         if hw.get("GetGamingMiscSetting", 11)? != state.mode
-            || hw.get("GetGamingFanBehavior", 9)? != [0x41, 0x82, 0xc3][state.fan as usize]
+            || hw.get("GetGamingFanBehavior", 9)? != state.behavior
             || hw.power()? != state.power
         {
             return Err("Hardware state changed before V15 write.".into());
@@ -269,7 +267,9 @@ impl<H: Firmware> ManualFans<'_, H> {
         if now.rpm.contains(&0) {
             return Err("V15: both fans must report positive RPM.".into());
         }
-        if now.fan != self.expected.fan || (now.fan == 2 && now.percent != self.expected.percent) {
+        if now.behavior != self.expected.behavior
+            || (now.fan == 2 && now.percent != self.expected.percent)
+        {
             return Err("V15: fan behavior or percentages changed unexpectedly.".into());
         }
         Ok(now)
@@ -289,7 +289,7 @@ impl<H: Firmware> control::Acer for ManualFans<'_, H> {
         match op {
             "fan" => {
                 let now = self.check()?;
-                super::fan_data(now.fan, now.percent)
+                super::fan_data(now.behavior, now.percent)
             }
             "fans" => Ok(super::fan_limits()),
             "power" => Ok(json!(u8::from(self.hw.power()? == "ac"))),
@@ -299,18 +299,11 @@ impl<H: Firmware> control::Acer for ManualFans<'_, H> {
             }
             "set-fan" => {
                 let percent = crate::fan::manual(&value).ok_or("Missing CPU/GPU percentages.")?;
-                let words = super::manual_words(percent)?;
+                let plan = super::FanPlan::new(percent)?;
                 self.check()?;
                 self.touched = true;
-                self.hw.set("SetGamingFanBehavior", behavior_word(2)?)?;
-                for word in words {
-                    if self.hw.power()? != self.expected.power
-                        || self.hw.get("GetGamingFanBehavior", 9)? != 0xc3
-                    {
-                        return Err("V15: manual mode or power changed during write.".into());
-                    }
-                    self.hw.set("SetGamingFanSpeed", word)?;
-                }
+                plan.apply(self.hw, self.expected.power)?;
+                self.expected.behavior = plan.expected;
                 self.expected.fan = 2;
                 self.expected.percent = percent;
                 self.check()?;
@@ -345,7 +338,7 @@ fn manual<H: Firmware, T>(
 fn tune_state(
     hw: &impl Firmware,
     state: State,
-    targets: [u64; 2],
+    targets: [crate::fan::Target; 2],
     wait: impl Fn(Duration),
 ) -> AppResult<Value> {
     let source = state.power;
@@ -428,8 +421,9 @@ fn remember(
     })
 }
 
-pub fn custom(targets: [u64; 2]) -> AppResult<Value> {
+pub fn custom(targets: [crate::fan::Target; 2]) -> AppResult<Value> {
     remember(Setting::Fan, None, |session, _, state| {
+        power::check_fan_support(targets)?;
         tune_state(&session.wmi, state, targets, thread::sleep)
     })
 }
@@ -508,7 +502,12 @@ mod tests {
     use std::cell::Cell;
 
     fn tune(hw: &impl Firmware, targets: [u64; 2], wait: impl Fn(Duration)) -> AppResult<Value> {
-        tune_state(hw, State::read(hw)?, targets, wait)
+        tune_state(
+            hw,
+            State::read(hw)?,
+            targets.map(crate::fan::Target::Rpm),
+            wait,
+        )
     }
 
     #[test]
@@ -616,8 +615,12 @@ mod tests {
                 ("GetGamingFanSpeed", 1) => self.percent.get()[0],
                 ("GetGamingFanSpeed", 4) => self.percent.get()[1],
                 ("GetGamingSysInfo", 0x601) if self.stall_gpu.get() => 0,
-                ("GetGamingSysInfo", 0x201) if self.fan.get() == 0xc3 => self.percent.get()[0] * 80,
-                ("GetGamingSysInfo", 0x601) if self.fan.get() == 0xc3 => self.percent.get()[1] * 60,
+                ("GetGamingSysInfo", 0x201) if self.fan.get() & 3 == 3 => {
+                    self.percent.get()[0] * 80
+                }
+                ("GetGamingSysInfo", 0x601) if self.fan.get() & 0xc0 == 0xc0 => {
+                    self.percent.get()[1] * 60
+                }
                 ("GetGamingSysInfo", 0x201 | 0x601) => self.rpm,
                 ("GetGamingSysInfo", 0x101 | 0xa01) => 55,
                 _ => panic!("unexpected read {method} {input}"),
@@ -633,8 +636,15 @@ mod tests {
                 ("SetGamingFanBehavior", 0x410009 | 0x820009 | 0xc30009) => {
                     self.fan.set(input >> 16)
                 }
+                ("SetGamingFanBehavior", 0x10001 | 0x30001) => {
+                    self.fan.set((self.fan.get() & 0xc0) | (input >> 16))
+                }
+                ("SetGamingFanBehavior", 0x400008 | 0xc00008) => {
+                    self.fan.set((self.fan.get() & 3) | (input >> 16))
+                }
                 ("SetGamingFanSpeed", word) => {
-                    assert_eq!(self.fan.get(), 0xc3);
+                    let shift = if word & 255 == 1 { 0 } else { 6 };
+                    assert_eq!((self.fan.get() >> shift) & 3, 3);
                     assert!((30..=100).contains(&(word >> 8)));
                     let mut values = self.percent.get();
                     match word & 255 {
@@ -649,6 +659,77 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    #[test]
+    fn mixed_channels_round_trip_and_ignore_dormant_registers() {
+        use crate::fan::Target::*;
+        for (targets, word, untouched) in
+            [([Rpm(4000), Auto], 0x43, 1), ([Auto, Rpm(5000)], 0xc1, 0)]
+        {
+            let board = Board::new();
+            let result = tune_state(&board, State::read(&board).unwrap(), targets, |_| {}).unwrap();
+            assert_eq!(board.fan.get(), word);
+            assert_eq!(board.percent.get()[untouched], 50);
+            assert_eq!(result["withinTolerance"], true);
+            let pref = result["preference"].as_str().unwrap();
+            assert_eq!(State::read(&board).unwrap().status()["fanPreference"], pref);
+            apply(&board, Setting::Fan, "auto", |_| {}).unwrap();
+            apply(&board, Setting::Fan, pref, |_| {}).unwrap();
+            assert_eq!(board.fan.get(), word);
+            let mut dormant = board.percent.get();
+            dormant[untouched] = 97;
+            board.percent.set(dormant);
+            apply(&board, Setting::Fan, pref, |_| panic!()).unwrap();
+            apply(&board, Setting::Fan, "auto", |_| {}).unwrap();
+            assert_eq!(board.fan.get(), 0x41);
+        }
+    }
+
+    #[test]
+    fn editing_one_slider_keeps_the_other_percentage() {
+        use crate::fan::Target::*;
+        let board = Board::new();
+        let change =
+            |targets| tune_state(&board, State::read(&board).unwrap(), targets, |_| {}).unwrap();
+        change([Rpm(4000), Auto]);
+        let cpu = board.percent.get()[0];
+        change([Hold, Rpm(5000)]);
+        assert_eq!(board.percent.get()[0], cpu);
+        assert_eq!(board.fan.get(), 0xc3);
+        let gpu = board.percent.get()[1];
+        change([Rpm(6000), Hold]);
+        assert_eq!(board.percent.get()[1], gpu);
+        change([Auto, Hold]);
+        assert_eq!(board.fan.get(), 0xc1);
+        assert_eq!(board.percent.get()[1], gpu);
+        assert!(tune_state(
+            &board,
+            State::read(&board).unwrap(),
+            [Hold, Auto],
+            |_| panic!()
+        )
+        .is_err());
+        assert_eq!(board.fan.get(), 0xc1);
+    }
+
+    #[test]
+    fn mixed_write_failure_recovers_both_fans() {
+        use crate::fan::Target::*;
+        let board = Board {
+            fail_gpu: true,
+            ..Board::new()
+        };
+        let error = tune_state(
+            &board,
+            State::read(&board).unwrap(),
+            [Auto, Rpm(5000)],
+            |_| panic!(),
+        )
+        .unwrap_err();
+        assert!(error.contains("Automatic fans restored"));
+        assert_eq!(board.fan.get(), 0x41);
+        assert_eq!(board.percent.get(), [50, 50]);
     }
 
     #[test]

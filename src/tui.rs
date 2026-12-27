@@ -9,7 +9,7 @@ use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
     execute, queue,
-    style::{Color, Print, ResetColor, SetForegroundColor as Fg},
+    style::{Color, Print, ResetColor, SetBackgroundColor as Bg, SetForegroundColor as Fg},
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use serde_json::Value;
@@ -19,13 +19,28 @@ use std::time::{Duration, Instant};
 
 const ORANGE: Color = Color::Rgb {
     r: 255,
-    g: 125,
-    b: 57,
+    g: 102,
+    b: 36,
 };
 const MUTED: Color = Color::Rgb {
-    r: 145,
-    g: 158,
-    b: 175,
+    r: 164,
+    g: 164,
+    b: 164,
+};
+const GRAPHITE: Color = Color::Rgb {
+    r: 21,
+    g: 21,
+    b: 21,
+};
+const ACTIVE: Color = Color::Rgb {
+    r: 255,
+    g: 153,
+    b: 94,
+};
+const TEXT: Color = Color::Rgb {
+    r: 230,
+    g: 230,
+    b: 230,
 };
 const OPTIONS: [(Setting, &str); 6] = [
     (Setting::Mode, "quiet"),
@@ -37,20 +52,7 @@ const OPTIONS: [(Setting, &str); 6] = [
 ];
 const CUSTOM: usize = OPTIONS.len();
 
-fn slider(target: u64) -> String {
-    let pos = target / fan::STEP;
-    let mut track = String::new();
-    for i in 1..=fan::LAST / fan::STEP {
-        track.push_str(if i < pos {
-            "==="
-        } else if i == pos {
-            "=O="
-        } else {
-            "---"
-        });
-    }
-    format!("<{track}> {target:4} RPM")
-}
+mod theme;
 
 struct Screen;
 impl Drop for Screen {
@@ -214,16 +216,10 @@ impl Dashboard {
             "Up/Down or 1-8  Select     Enter  Apply     R  Refresh" => {
                 "↑/↓ ou 1-8  Selecionar    Enter  Aplicar    R  Atualizar"
             }
-            "Tab  Performance    L  Language    Q  Quit" => {
-                "Tab  Desempenho    L  Idioma    Q  Sair"
-            }
-            "Tab  Devices   W  Firmware   L  Language   Q  Quit" => {
-                "Tab  Dispositivo   W  Firmware   L  Idioma   Q  Sair"
-            }
             "    PERFORMANCE MODE" => "    MODO DE DESEMPENHO",
             "    FAN CONTROL" => "    CONTROLE DAS VENTOINHAS",
-            "Left/Right  +/-1000 RPM target     Enter  Apply both" => {
-                "←/→  Ajustar em 1000 RPM    Enter  Aplicar ambos"
+            "A  Toggle Auto    Left/Right  Adjust selected fan" => {
+                "A  Alternar Auto    ←/→  Ajustar ventoinha selecionada"
             }
             "GPU P0: reading unavailable" => "GPU P0: leitura indisponível",
             "Refreshing readings..." => "Atualizando leituras...",
@@ -237,13 +233,10 @@ impl Dashboard {
             "Device reader stopped." => "A leitura do dispositivo foi interrompida.",
             "Some settings could not be read." => "Não foi possível ler algumas configurações.",
             "Device settings updated." => "Configurações atualizadas.",
-            "Hardware readings updated." => "Leituras do hardware atualizadas.",
+            "Hardware readings updated." => "Leituras atualizadas.",
             "Reading firmware..." => "Lendo firmware...",
-            "Tuning fans... up to 3 checks of 3 seconds each." => {
-                "Ajustando ventoinhas... até 3 verificações de 3 s."
-            }
+            "Checking fan speed..." => "Verificando rotação...",
             "Applying and checking..." => "Aplicando e verificando...",
-            "Could not save language." => "Não foi possível salvar o idioma.",
             "WMI unavailable." => "WMI indisponível.",
             "ac" => "tomada",
             "Fan speeds unavailable." => "Rotações indisponíveis.",
@@ -470,41 +463,32 @@ impl Dashboard {
         changed
     }
 
-    fn apply(&mut self) -> AppResult<String> {
+    fn is_manual(&self, index: usize) -> bool {
+        self.state["fan"] == "custom" && self.state["fanManual"][index] == true
+    }
+
+    fn fan_action(&mut self, toggle: bool) -> Action {
+        use fan::Target::*;
+        let index = self.selected - CUSTOM;
+        let rpm = self.fan_targets();
+        self.targets = Some(rpm);
+        let mut pair = [Auto; 2];
+        if self.is_manual(1 - index) {
+            pair[1 - index] = Hold;
+        }
+        if !toggle || !self.is_manual(index) {
+            pair[index] = Rpm(rpm[index]);
+        }
+        if pair == [Auto; 2] {
+            Action::Change(Setting::Fan, "auto".into())
+        } else {
+            Action::Custom(pair)
+        }
+    }
+
+    fn apply(&mut self, toggle: bool) -> AppResult<String> {
         if self.custom_selected() && !self.manual_available() {
             return Err("Manual control requires two positive RPM readings.".into());
-        }
-        if self.basic && !self.device_page {
-            if self.state["access"] != "v15-basic" {
-                return Err("Some readings unavailable. Press R to retry.".into());
-            }
-            let (action, result) = if self.custom_selected() {
-                let rpm = self.fan_targets();
-                self.targets = Some(rpm);
-                (Action::Custom(rpm), crate::v15::custom(rpm))
-            } else {
-                let (kind, target) = OPTIONS[self.selected];
-                (
-                    Action::Change(kind, target.into()),
-                    crate::v15::change(kind, target),
-                )
-            };
-            self.state = Value::Null;
-            self.speeds = Value::Null;
-            self.firmware.clear();
-            let updated = crate::v15::check();
-            if let Ok(mut state) = updated {
-                self.speeds = state["rpm"].take();
-                self.state = state;
-            }
-            if self.custom_selected() && !self.manual_available() {
-                self.selected = 4;
-            }
-            let response = result?;
-            if self.state.is_null() {
-                return Err("Some readings unavailable. Press R to retry.".into());
-            }
-            return Ok(render(&action, &response));
         }
         if self.device_page {
             let key = device::KEYS[self.selected / 2];
@@ -521,310 +505,54 @@ impl Dashboard {
             };
             return response.map(|v| device::describe(&v));
         }
-        let mut hw = Session::open()?;
-        let (action, result) = if self.custom_selected() {
-            let target = self.fan_targets();
-            self.targets = Some(target);
-            (
-                Action::Custom(target),
-                crate::persist::custom(&mut hw, target),
-            )
+        if self.basic && self.state["access"] != "v15-basic" {
+            return Err("Some readings unavailable. Press R to retry.".into());
+        }
+        let action = if self.custom_selected() {
+            self.fan_action(toggle)
         } else {
             let (kind, target) = OPTIONS[self.selected];
-            (
-                Action::Change(kind, target.into()),
-                crate::persist::remember(&mut hw, kind, target),
-            )
+            Action::Change(kind, target.into())
         };
-        self.state = control::status(&mut hw).unwrap_or_default();
-        self.speeds = control::rpm(&mut hw).unwrap_or_default();
+        let result = crate::dashboard_action(&action);
+        self.state = Value::Null;
+        self.speeds = Value::Null;
+        if let Ok(Snapshot::Performance(state, speeds)) = read_page(false, self.basic) {
+            self.state = state;
+            self.speeds = speeds;
+        }
         self.firmware.clear();
         if self.custom_selected() && !self.manual_available() {
             self.selected = 4;
         }
-        Ok(render(&action, &result?))
+        let response = result?;
+        if self.state.is_null() {
+            return Err("Some readings unavailable. Press R to retry.".into());
+        }
+        Ok(render(&action, &response))
     }
 
     fn report(&mut self, result: AppResult<String>) {
         self.failed = result.is_err();
         self.message = result.unwrap_or_else(|e| e);
     }
-
-    fn draw(&self) -> io::Result<()> {
-        let mut out = stdout().lock();
-        let (width, height) = terminal::size()?;
-        let left = width.saturating_sub(72) / 2;
-        let top = height.saturating_sub(21) / 2;
-        queue!(out, Clear(ClearType::All))?;
-        let mut row = |y: u16, color: Color, line: &str| -> io::Result<()> {
-            let text: String = self
-                .tr(line)
-                .chars()
-                .filter(|c| !c.is_control())
-                .take(width.saturating_sub(left + 1) as usize)
-                .collect();
-            queue!(out, MoveTo(left, top + y), Fg(color), Print(text))
-        };
-        if width < 60 || height < 20 {
-            row(0, ORANGE, "Resize to 60 x 20 or larger. Q quits.")?;
-        } else if self.device_page {
-            row(
-                0,
-                ORANGE,
-                "N I T R O   /   S E N S E                DEVICE SETTINGS",
-            )?;
-            row(
-                1,
-                MUTED,
-                "----------------------------------------------------------",
-            )?;
-            let titles = [
-                "BATTERY CHARGE LIMIT",
-                "KEYBOARD BACKLIGHT",
-                "POWER-OFF USB CHARGING",
-            ];
-            let labels = [
-                "On    Limit to 80%",
-                "Off   Allow full charge",
-                "On    Turn off after 30 seconds",
-                "Off   Disable the 30-second timeout",
-                "On    Supply power while off",
-                "Off   Stop power-off charging",
-            ];
-            for (index, key) in device::KEYS.iter().enumerate() {
-                let y = 2 + 4 * index as u16;
-                let active = self.settings[*key]["enabled"].as_bool();
-                let locked = self.settings[*key]["writable"] == false;
-                let state = match active {
-                    Some(_) if locked => "read only",
-                    Some(true) => "on",
-                    Some(false) => "off",
-                    None if self.pages[1].task.is_some() => "loading...",
-                    None => "unavailable",
-                };
-                row(
-                    y,
-                    MUTED,
-                    &format!("    {:<36} {}", self.tr(titles[index]), self.tr(state)),
-                )?;
-                for offset in 0..2 {
-                    let i = index * 2 + offset;
-                    let selected = self.selected == i;
-                    let current = active == Some(offset == 0);
-                    let color = if locked || active.is_none() {
-                        MUTED
-                    } else if selected {
-                        ORANGE
-                    } else if current {
-                        Color::Green
-                    } else {
-                        Color::White
-                    };
-                    row(
-                        y + 1 + offset as u16,
-                        color,
-                        &format!(
-                            " {}  {}   {:<39} {}",
-                            if selected { ">" } else { " " },
-                            i + 1,
-                            self.tr(labels[i]),
-                            if current { "*" } else { "" }
-                        ),
-                    )?;
-                }
-            }
-            row(
-                14,
-                MUTED,
-                "----------------------------------------------------------",
-            )?;
-            row(
-                15,
-                if self.failed { Color::Red } else { Color::Cyan },
-                &self.status_text(),
-            )?;
-            row(
-                16,
-                MUTED,
-                "Unavailable? Check 'nitrosense settings' for details.",
-            )?;
-            row(
-                18,
-                Color::White,
-                "Up/Down or 1-6  Select     Enter  Apply     R  Refresh",
-            )?;
-            row(19, MUTED, "Tab  Performance    L  Language    Q  Quit")?;
-        } else {
-            let s = &self.state;
-            row(
-                0,
-                ORANGE,
-                &format!(
-                    "N I T R O   /   S E N S E  {:>29}",
-                    self.model.trim_start_matches("Nitro ")
-                ),
-            )?;
-            row(
-                1,
-                MUTED,
-                "----------------------------------------------------------",
-            )?;
-            row(
-                2,
-                Color::White,
-                &format!(
-                    "{} {:<12} {} {:<12} {} {}",
-                    if self.pt { "Fonte" } else { "Power" },
-                    self.tr(&label(s, "power").to_uppercase()),
-                    if self.pt { "Modo" } else { "Mode" },
-                    self.tr(label(s, "mode")),
-                    if self.pt { "Vent." } else { "Fan" },
-                    self.tr(label(s, "fan"))
-                ),
-            )?;
-            row(
-                3,
-                Color::White,
-                &format!(
-                    "CPU    {:<12} GPU   {:<14} WMI  {}",
-                    speed(&self.speeds, "cpu"),
-                    speed(&self.speeds, "gpu"),
-                    if self.firmware.is_empty() {
-                        "--"
-                    } else {
-                        self.tr(&self.firmware)
-                    }
-                ),
-            )?;
-            row(
-                4,
-                MUTED,
-                &format!(
-                    "CPU    {:<12} GPU   {:<14} ACPI",
-                    crate::temperature(s, "cpu"),
-                    crate::temperature(s, "gpu")
-                ),
-            )?;
-            row(5, MUTED, "    PERFORMANCE MODE")?;
-            row(10, MUTED, "    FAN CONTROL")?;
-            let options = OPTIONS.as_slice();
-            for (i, (kind, name)) in options.iter().enumerate() {
-                let selected = i == self.selected;
-                let active = label(s, kind.key()) == *name;
-                let note = if active {
-                    "* current"
-                } else if *name == "eco" {
-                    "battery"
-                } else if *name == "performance" || *name == "quiet" {
-                    "AC"
-                } else {
-                    ""
-                };
-                let color = if selected {
-                    ORANGE
-                } else if active {
-                    Color::Green
-                } else {
-                    Color::White
-                };
-                row(
-                    if *kind == Setting::Fan {
-                        11 + (i + 2 - options.len()) as u16
-                    } else {
-                        6 + i as u16
-                    },
-                    color,
-                    &format!(
-                        " {}  {}   {:<18} {}",
-                        if selected { ">" } else { " " },
-                        i + 1,
-                        self.tr(name),
-                        self.tr(note)
-                    ),
-                )?;
-            }
-            let custom = self.custom_selected();
-            let targets = self.fan_targets();
-            let manual = self.manual_available();
-            if !manual && !s.is_null() {
-                row(
-                    13,
-                    MUTED,
-                    "Manual control requires two positive RPM readings.",
-                )?;
-            }
-            for (i, name) in ["CPU", "GPU"].iter().enumerate().filter(|_| manual) {
-                let selected = self.selected == CUSTOM + i;
-                let color = if selected {
-                    ORANGE
-                } else if label(s, "fan") == "custom" {
-                    Color::Green
-                } else {
-                    Color::White
-                };
-                row(
-                    13 + i as u16,
-                    color,
-                    &format!(
-                        " {}  {}   {} {}  {}",
-                        if selected { ">" } else { " " },
-                        7 + i,
-                        self.tr("custom"),
-                        name,
-                        slider(targets[i])
-                    ),
-                )?;
-            }
-            row(
-                16,
-                if self.failed { Color::Red } else { Color::Cyan },
-                &self.status_text(),
-            )?;
-            let gpu = gpu_hint(s);
-            row(
-                17,
-                MUTED,
-                if custom {
-                    "Left/Right  +/-1000 RPM target     Enter  Apply both"
-                } else if self.basic && gpu.is_empty() {
-                    "V15: mode and fans are saved per power source."
-                } else {
-                    &gpu
-                },
-            )?;
-            row(
-                18,
-                Color::White,
-                if !manual {
-                    "Up/Down or 1-6  Select     Enter  Apply     R  Refresh"
-                } else {
-                    "Up/Down or 1-8  Select     Enter  Apply     R  Refresh"
-                },
-            )?;
-            row(
-                19,
-                MUTED,
-                "Tab  Devices   W  Firmware   L  Language   Q  Quit",
-            )?;
-        }
-        queue!(out, ResetColor)?;
-        out.flush()
-    }
 }
 
 pub fn inventory() -> io::Result<()> {
     let pt = crate::persist::portuguese();
+    crossterm::style::force_color_output(true);
     terminal::enable_raw_mode()?;
     let _guard = Screen;
     execute!(stdout(), EnterAlternateScreen, Hide)?;
     loop {
         execute!(
             stdout(),
+            Bg(GRAPHITE),
             Clear(ClearType::All),
             MoveTo(0, 0),
             Fg(ORANGE),
             Print("N I T R O   /   S E N S E"),
-            ResetColor,
+            Fg(TEXT),
             MoveTo(0, 2),
             Print(if pt {
                 "Lendo interfaces..."
@@ -866,6 +594,7 @@ pub fn inventory() -> io::Result<()> {
 }
 
 pub fn run(model: &'static str, basic: bool) -> io::Result<()> {
+    crossterm::style::force_color_output(true);
     terminal::enable_raw_mode()?;
     let _guard = Screen;
     execute!(stdout(), EnterAlternateScreen, Hide)?;
@@ -888,6 +617,10 @@ pub fn run(model: &'static str, basic: bool) -> io::Result<()> {
                 break;
             }
         }
+        if !ui.device_page && !event::poll(Duration::from_secs(3))? {
+            ui.request(false, true);
+            continue;
+        }
         let code = match event::read()? {
             Event::Key(k) if k.kind == KeyEventKind::Press => {
                 if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') {
@@ -901,16 +634,27 @@ pub fn run(model: &'static str, basic: bool) -> io::Result<()> {
             break;
         }
         let (width, height) = terminal::size()?;
-        if (width < 60 || height < 20) && code == KeyCode::Enter {
+        let toggle = ui.custom_selected() && matches!(code, KeyCode::Char('a' | 'A'));
+        let adjust = ui.custom_selected() && matches!(code, KeyCode::Left | KeyCode::Right);
+        if (width < 60 || height < 20) && (toggle || adjust || code == KeyCode::Enter) {
             continue;
         }
-        match code {
-            KeyCode::Char('l' | 'L') => {
-                ui.pt = !ui.pt;
-                if crate::persist::save_language(ui.pt).is_err() {
-                    ui.report(Err("Could not save language.".into()));
-                }
+        let code = if adjust {
+            if !ui.is_manual(ui.selected - CUSTOM) {
+                continue;
             }
+            let before = ui.fan_targets();
+            ui.navigate(code);
+            if before == ui.fan_targets() {
+                continue;
+            }
+            KeyCode::Enter
+        } else if toggle {
+            KeyCode::Enter
+        } else {
+            code
+        };
+        match code {
             KeyCode::Tab | KeyCode::BackTab => ui.switch_page(),
             KeyCode::Up
             | KeyCode::Down
@@ -925,7 +669,7 @@ pub fn run(model: &'static str, basic: bool) -> io::Result<()> {
                 ui.message = if code != KeyCode::Enter {
                     "Reading firmware..."
                 } else if ui.custom_selected() {
-                    "Tuning fans... up to 3 checks of 3 seconds each."
+                    "Checking fan speed..."
                 } else {
                     "Applying and checking..."
                 }
@@ -938,7 +682,7 @@ pub fn run(model: &'static str, basic: bool) -> io::Result<()> {
                     continue;
                 }
                 let result = if code == KeyCode::Enter {
-                    let response = ui.apply();
+                    let response = ui.apply(toggle);
                     if response.is_err() {
                         ui.pages[ui.device_page as usize].updated = None;
                     }
@@ -964,6 +708,30 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn auto_only_changes_selected_channel() {
+        use fan::Target::*;
+        let mut ui = Dashboard {
+            selected: CUSTOM,
+            targets: Some([4000, 5000]),
+            state: json!({"fan":"auto"}),
+            ..Default::default()
+        };
+        assert_eq!(ui.fan_action(true), Action::Custom([Rpm(4000), Auto]));
+        ui.state = json!({"fan":"custom","fanManual":[true,false]});
+        assert_eq!(
+            ui.fan_action(true),
+            Action::Change(Setting::Fan, "auto".into())
+        );
+        ui.selected += 1;
+        assert_eq!(ui.fan_action(true), Action::Custom([Hold, Rpm(5000)]));
+        ui.state["fanManual"] = json!([true, true]);
+        assert_eq!(ui.fan_action(true), Action::Custom([Hold, Auto]));
+        assert_eq!(ui.fan_action(false), Action::Custom([Hold, Rpm(5000)]));
+        ui.selected -= 1;
+        assert_eq!(ui.fan_action(true), Action::Custom([Auto, Hold]));
+    }
+
+    #[test]
     fn basic_dashboard_requires_fan_telemetry_for_custom_controls() {
         let mut ui = Dashboard {
             basic: true,
@@ -980,17 +748,17 @@ mod tests {
         ui.navigate(KeyCode::Char('8'));
         ui.navigate(KeyCode::Left);
         assert_eq!(ui.fan_targets(), [5000, 3000]);
-        assert!(ui.apply().is_err());
+        assert!(ui.apply(false).is_err());
         ui.pages[1].updated = Some(Instant::now());
         ui.switch_page();
         assert!(ui.device_page);
         assert!(OPTIONS.contains(&(Setting::Mode, "performance")));
-        assert!(ui.apply().is_err());
+        assert!(ui.apply(false).is_err());
         ui.settings = json!({"battery-limit":{"enabled":false,"writable":false}});
-        assert!(ui.apply().unwrap_err().contains("read only"));
+        assert!(ui.apply(false).unwrap_err().contains("read only"));
         ui.navigate(KeyCode::Char('6'));
         assert_eq!(ui.selected, 5);
-        assert!(ui.apply().is_err());
+        assert!(ui.apply(false).is_err());
     }
 
     #[test]
@@ -1025,7 +793,7 @@ mod tests {
             ui.navigate(KeyCode::Char('7'));
             assert!(!ui.custom_selected());
             ui.selected = CUSTOM;
-            assert!(ui.apply().unwrap_err().contains("positive RPM"));
+            assert!(ui.apply(false).unwrap_err().contains("positive RPM"));
         }
     }
 
@@ -1050,7 +818,7 @@ mod tests {
     }
 
     #[test]
-    fn language_switch_preserves_dashboard_state() {
+    fn dashboard_labels_follow_language() {
         let mut ui = Dashboard {
             selected: CUSTOM,
             targets: Some([3000, 4000]),
