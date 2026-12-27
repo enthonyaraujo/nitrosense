@@ -1,5 +1,23 @@
 # Histórico de versões
 
+## 0.6.0 — Instalador gráfico e controle independente das ventoinhas
+
+### Novidades
+
+- Escolha Português (Brasil) ou English no novo assistente de instalação. A interface gráfica e o painel do terminal usam o mesmo idioma. Para mudar depois, abra o instalador e selecione **Atualizar ou reinstalar**.
+- A restauração de preferências ao entrar no Windows vem marcada por padrão. Ela funciona em segundo plano, sem abrir a GUI, e pode exigir autorização de administrador.
+- Controle as ventoinhas da CPU e da GPU separadamente. No modo Manual da GUI, desative **Auto** para aplicar as RPM do controle deslizante. A outra ventoinha pode continuar no automático.
+- A GUI mostra os planos disponíveis para a fonte de alimentação selecionada. O painel do terminal ganhou um layout mais compacto e continua acessível com `nitrosense`.
+- A desinstalação agora trata registros de tarefas da Acer que já foram removidas.
+
+### Downloads para Windows x64
+
+- **NitroSense-Setup.exe** — instalador gráfico recomendado.
+- **NitroSense-0.6.0-windows-x64.zip** — extraia a pasta inteira e abra `NitroSense-GUI\bin\nitrosense-gui.exe`. Os executáveis do terminal e de login ficam na raiz.
+- **SHA256SUMS.txt** — compare o hash do download com o resultado de `Get-FileHash` no PowerShell.
+
+Os controles dependem do modelo, da BIOS e da GPU. Consulte a [tabela de compatibilidade](https://github.com/enthonyaraujo/nitrosense/blob/v0.6.0/README.md).
+
 ## 0.5.0 — Interface gráfica para Windows x64
 
 O NitroSense CLI agora inclui uma interface gráfica em Rust e GTK4, com tema preto e branco inspirado no ícone do aplicativo. A GUI está em português do Brasil. O terminal continua disponível em português e inglês.
