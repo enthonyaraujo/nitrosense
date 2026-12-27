@@ -6,9 +6,11 @@ O NitroSense é um projeto independente para notebooks Acer Nitro com Windows x6
 
 Os controles disponíveis dependem do modelo e da BIOS. O projeto usa Rust e WMI/ACPI e funciona sem o aplicativo ou os serviços oficiais da Acer.
 
-![Interface gráfica do NitroSense com tema monocromático e dados simulados](docs/screenshots/gui.png)
+![Interface gráfica do NitroSense com tema grafite e laranja e dados simulados](docs/screenshots/gui.png)
 
-[Baixe a versão 0.5.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.5.0). O atalho **NitroSense** abre a interface gráfica. Se você já usa o atalho antigo, a atualização faz a troca automaticamente. Para o terminal, execute `nitrosense` ou `nitrosense tui`.
+[Baixe a versão 0.5.0](https://github.com/enthonyaraujo/nitrosense/releases/tag/v0.5.0). Na versão de desenvolvimento, escolha Português (Brasil) ou English no instalador gráfico. A GUI e a TUI usam a mesma escolha. Para mudar, execute o instalador novamente e selecione **Atualizar ou reinstalar**.
+
+O atalho **NitroSense** abre a interface gráfica. Se você já usa o atalho antigo, a atualização faz a troca automaticamente. Para o terminal, execute `nitrosense` ou `nitrosense tui`.
 
 Na versão portátil, extraia o ZIP inteiro e abra `NitroSense-GUI\bin\nitrosense-gui.exe`. Veja o [guia da interface gráfica](docs/gui.md).
 
@@ -54,7 +56,9 @@ Em um terminal de administrador, use `nitrosense detect --json` para inspecionar
 
 Com `v15-basic`, use `status`, `rpm`, `hardware`, `mode quiet` ou `mode performance` (tomada), `mode balanced`, `mode eco` (bateria), `fan auto`, `fan max` ou `fan custom`. Cada operação repete as verificações. Evite controladores simultâneos.
 
-Quando as duas ventoinhas indicam RPM positivo, `basicFans` inclui `custom` e o painel habilita **7** (CPU) e **8** (GPU). Ajuste com **←/→** e aplique ambas com **Enter**. Use `nitrosense fan custom 4000 5000` para pedir 4.000 RPM na CPU e 5.000 na GPU ou `nitrosense fan custom 4000` para ambas. As metas são aproximadas, de 1.000 a 8.000 em passos de 1.000. Confira `rpm`, `percent` e `withinTolerance` na resposta com `--json`. Não há regulação contínua. Volte ao automático com `nitrosense fan auto`.
+Em **Manual** na interface gráfica, os botões **Auto** da CPU e da GPU são independentes. Desativar um deles aplica a meta exibida naquela barra. Na CLI, `nitrosense fan custom 4000 auto` ajusta apenas a CPU e `nitrosense fan custom auto 5000` ajusta apenas a GPU. O firmware controla o canal automático. Os modos mistos foram testados no ANV15-51 com BIOS V1.60.
+
+Quando as duas ventoinhas indicam RPM positivo, `basicFans` inclui `custom` e o painel habilita **7** (CPU) e **8** (GPU). Pressione **A** para alternar o Auto da ventoinha selecionada. Em Manual, **←/→** aplicam a nova meta. Use `nitrosense fan custom 4000 5000` para pedir 4.000 RPM na CPU e 5.000 na GPU ou `nitrosense fan custom 4000` para ambas. As metas são aproximadas, de 1.000 a 8.000 em passos de 1.000. Confira `rpm`, `percent` e `withinTolerance` na resposta com `--json`. Não há regulação contínua. Volte ao automático com `nitrosense fan auto`.
 
 O V15 salva modo e ventoinhas separadamente para **tomada e bateria**, por modelo e versão da BIOS. Ao trocar de fonte ou retomar da suspensão, o monitor confere o hardware e restaura as preferências da fonte atual. As ventoinhas manuais recuperam os percentuais confirmados. Depois de atualizar a BIOS, configure as duas fontes novamente.
 
@@ -92,9 +96,9 @@ nitrosense --help
 
 Escolha uma opção onde houver `|`. Omita `on` ou `off` para consultar a configuração. Todos os comandos de hardware usam a interface nativa. A forma `mode performance --wmi` continua disponível para aplicar uma vez sem salvar a preferência.
 
-No painel, **Tab** troca de página, **↑/↓** ou **J/K** selecionam e **Enter** aplica. **R** atualiza, **W** consulta o firmware, **L** troca o idioma e **Q** ou **Esc** sai. Use um terminal de pelo menos 60 × 20.
+No painel, **Tab** troca de página, **↑/↓** ou **J/K** selecionam e **Enter** aplica. **R** atualiza, **W** consulta o firmware e **Q** ou **Esc** sai. Use um terminal de pelo menos 60 × 20.
 
-Para rotação personalizada, escolha **7** (CPU) ou **8** (GPU) e use **←/→** em passos de 1.000 RPM. **Enter** aplica as duas metas. Pela linha de comando, um valor controla ambas as ventoinhas. As metas entre 1.000 e 8.000 RPM são aproximadas. O firmware recebe percentuais, com piso de 30% no CLI. O ajuste exige duas rotações positivas e usa até três tentativas. Se o erro ultrapassar 250 RPM, os percentuais confirmados continuam ativos. Não há regulação contínua.
+Para rotação personalizada, escolha **7** (CPU) ou **8** (GPU) e pressione **A** para alternar entre Auto e Manual. Ao entrar em Manual, a meta exibida é aplicada. **←/→** ajustam em passos de 1.000 RPM sem mudar a outra ventoinha. Pela linha de comando, um valor controla ambas as ventoinhas. As metas entre 1.000 e 8.000 RPM são aproximadas. O firmware recebe percentuais, com piso de 30% no CLI. O ajuste exige duas rotações positivas e usa até três tentativas. Se o erro ultrapassar 250 RPM, os percentuais confirmados continuam ativos. Não há regulação contínua.
 
 ## Alimentação e desempenho
 
@@ -102,7 +106,7 @@ Na tomada, escolha silencioso, equilibrado ou desempenho. Na bateria, escolha eq
 
 Ao aplicar modos, ventoinhas ou preferências salvas, o CLI inicia uma instância de `nitrosense.exe` em segundo plano na sessão do usuário. Ela aguarda eventos de energia e retomada do Windows. O monitor restaura preferências separadas por alimentação e remove o ajuste da GPU ao sair da tomada. Se o perfil ativo for incompatível e não houver outro salvo, usa o equilibrado. O comando `power status` mostra o último resultado. `power stop` encerra o monitor e desfaz o ajuste de GPU gerenciado pelo CLI. Não finalize o processo à força.
 
-Use `persist save` para salvar o modo e as ventoinhas atuais e `persist apply` para restaurar a fonte atual. Para restaurar ao entrar no Windows, escolha essa opção no instalador ou use `persist enable`. O Windows pode pedir permissão de administrador. `persist disable` remove o atalho e mantém as preferências. `startup` gerencia apenas tarefas antigas da interface gráfica da Acer.
+Use `persist save` para salvar o modo e as ventoinhas atuais e `persist apply` para restaurar a fonte atual. Nas novas instalações, a restauração ao entrar no Windows vem marcada por padrão. Atualizações preservam a escolha anterior. Para ativá-la depois, use `persist enable`. O Windows pode pedir permissão de administrador. `persist disable` remove o atalho e mantém as preferências. `startup` gerencia apenas tarefas antigas da interface gráfica da Acer.
 
 Na instalação pelo Setup, o atalho usa `nitrosense-login.exe` para restaurar as preferências sem abrir o console. O iniciador encerra após a chamada. O processo `nitrosense.exe --power-worker` permanece em segundo plano aguardando os eventos do Windows. Na versão portátil, mantenha os dois executáveis juntos e execute `nitrosense persist enable` para atualizar o atalho. Sem o iniciador, o atalho tradicional pode exibir uma janela breve.
 
