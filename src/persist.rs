@@ -50,14 +50,6 @@ pub fn portuguese() -> bool {
         == Some("pt-BR")
 }
 
-pub fn save_language(pt: bool) -> AppResult<()> {
-    write(
-        &directory()?,
-        "language.txt",
-        if pt { "pt-BR" } else { "en" },
-    )
-}
-
 fn source(hw: &mut impl Acer) -> AppResult<&'static str> {
     match control::power(&hw.get("power")?)? {
         "ac" => Ok("ac"),
