@@ -17,6 +17,7 @@ class Setup {
     }
 
     static string failure;
+    static bool unmatchedTasks;
     static bool installed;
     static int Wizard() {
         Application.EnableVisualStyles();
@@ -58,6 +59,7 @@ class Setup {
                 Text("Install NitroSense for this Windows account.","Instalar o NitroSense para esta conta do Windows.")):
                 page==2?Text("Applying changes…","Aplicando alterações…"):
                 result!=0?Text("Changes could not be completed.","Não foi possível concluir as alterações."):
+                remove.Checked && unmatchedTasks?Text("NitroSense was removed. Preferences and unmatched Acer task records were kept.","NitroSense removido. Preferências e registros de tarefas da Acer sem correspondência foram preservados."):
                 remove.Checked?Text("NitroSense was removed. Preferences were kept.","NitroSense removido. Preferências mantidas."):
                 Text("NitroSense is ready to use.","O NitroSense está pronto para uso.");
             language.Visible=page==0;
@@ -136,6 +138,10 @@ class Setup {
                     input.CopyTo(output);
             }
             int result = Run(dir, options, verify);
+            if (!verify && result == 0 && options == " -Remove") {
+                var tasks = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NitroSense-CLI", "startup");
+                unmatchedTasks = Directory.Exists(tasks) && Directory.GetFiles(tasks, "*.disabled").Length > 0;
+            }
             if (!verify || result != 0) return result;
 
             // Exercise upgrade and removal inside the same temporary profile.
@@ -149,7 +155,11 @@ class Setup {
             if (Run(dir, " -KeepStartup", true) != 0 ||
                 File.ReadAllText(Path.Combine(dir, "NitroSense-CLI", "preferences", "language.txt")).Trim() != "pt-BR" ||
                 !File.Exists(gui) || !File.Exists(exe) || !File.Exists(launcher) || !File.Exists(marker) || !File.Exists(link)) return 1;
-            if (Run(dir, " -Remove", true) != 0 ||
+            // Simulate the official Acer application having already removed its task.
+            var records = Directory.CreateDirectory(Path.Combine(dir, "NitroSense-CLI", "startup"));
+            var stale = Path.Combine(records.FullName, new string('0', 64) + ".disabled");
+            File.WriteAllText(stale, "NitroSense CLI");
+            if (Run(dir, " -Remove", true) != 0 || !File.Exists(stale) ||
                 File.ReadAllText(Path.Combine(dir, "NitroSense-CLI", "preferences", "language.txt")).Trim() != "pt-BR" ||
                 File.Exists(gui) || File.Exists(exe) || File.Exists(launcher) || File.Exists(marker) || File.Exists(link)) return 1;
             return 0;
