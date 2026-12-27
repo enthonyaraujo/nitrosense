@@ -35,7 +35,7 @@ class Setup {
         language.Items.AddRange(new object[]{"English","Português (Brasil)"});
         language.SelectedIndex=File.Exists(pref)&&File.ReadAllText(pref).Trim()=="pt-BR"?1:0;
         var desktop=new CheckBox{Left=112,Top=163,Width=398,Height=42,Checked=true};
-        var login=new CheckBox{Left=112,Top=207,Width=398,Height=54};
+        var login=new CheckBox{Left=112,Top=207,Width=398,Height=54,Checked=true};
         var update=new RadioButton{Left=112,Top=162,Width=390,Height=32,Checked=true};
         var remove=new RadioButton{Left=112,Top=199,Width=390,Height=32};
         var bar=new ProgressBar{Left=112,Top=178,Width=383,Style=ProgressBarStyle.Marquee};
