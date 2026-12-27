@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Windows dashboard based on PNSense 0.3.0. Only the GTK thread owns widgets.
+fn tr<'a>(en: &'a str, pt: &'a str) -> &'a str {
+    static PT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *PT.get_or_init(crate::persist::portuguese) {
+        pt
+    } else {
+        en
+    }
+}
 mod draw;
 mod settings;
 use super::{control, dashboard_action, device, model, Action, AppResult, Session, Setting};
+use crate::fan::Target;
 use gtk::{
     glib,
     prelude::*,
@@ -55,7 +64,7 @@ fn read(settings: bool) -> AppResult<Sample> {
 
 fn preview() -> Sample {
     Sample {
-        model: "Prévia • dados simulados".into(),
+        model: tr("Preview • simulated data", "Prévia • dados simulados").into(),
         state: json!({"power":"ac","mode":"balanced","fan":"auto","temperaturesC":{"cpu":50,"gpu":40}}),
         rpm: json!({"cpu":2323,"gpu":2059}),
         settings: Some(
@@ -75,10 +84,18 @@ impl Sample {
                     preview().rpm
                 };
                 self.state["fan"] = json!(fan);
+                self.state["fanManual"] = json!([false, false]);
             }
-            Action::Custom([crate::fan::Target::Rpm(cpu), crate::fan::Target::Rpm(gpu)]) => {
+            Action::Custom(targets) => {
                 self.state["fan"] = json!("custom");
-                self.rpm = json!({"cpu":cpu,"gpu":gpu});
+                self.state["fanManual"] = json!(targets.map(|t| t != Target::Auto));
+                for (k, t) in ["cpu", "gpu"].into_iter().zip(targets) {
+                    match t {
+                        Target::Auto => self.rpm[k] = preview().rpm[k].clone(),
+                        Target::Rpm(v) => self.rpm[k] = json!(v),
+                        Target::Hold => {}
+                    }
+                }
             }
             Action::Device(key, op) => {
                 if let Some(values) = &mut self.settings {
@@ -99,7 +116,7 @@ fn panel(parent: &Row, title: &str) -> Row {
     let frame = Row::new(Vertical, 0);
     frame.add_css_class("panel");
     let head = label("", "heading");
-    head.set_markup(&format!("<span foreground='#ffffff'>◢</span>  {title}"));
+    head.set_markup(&format!("<span foreground='#ff6624'>◢</span>  {title}"));
     head.set_xalign(0.);
     frame.append(&head);
     let body = Row::new(Vertical, 12);
@@ -135,7 +152,140 @@ fn button(bar: &Row, text: &str, queue: &Queue, action: impl Fn() -> Action + 's
     bar.append(&b);
     b
 }
+fn visible_mode(state: &Value, id: &str) -> bool {
+    control::MODES.iter().any(|&(code, name)| {
+        name == id && control::available(state["power"].as_str().unwrap_or_default(), code)
+    }) && state["basicModes"]
+        .as_array()
+        .is_none_or(|list| list.iter().any(|v| v == id))
+}
+
+struct FanControl {
+    row: Row,
+    lock: Button,
+    slider: gtk::Scale,
+    value: Label,
+}
+impl FanControl {
+    fn new(card: &Row) -> Self {
+        let row = Row::new(Horizontal, 4);
+        row.add_css_class("fan-controls");
+        row.set_visible(false);
+        card.append(&row);
+        let lock = Button::with_label("Auto");
+        lock.set_tooltip_text(Some(tr(
+            "Switch only this fan between Auto and its RPM target.",
+            "Alternar somente esta ventoinha entre Auto e a meta de RPM.",
+        )));
+        row.append(&lock);
+        let slider = gtk::Scale::with_range(Horizontal, 1., 8., 1.);
+        slider.set_hexpand(true);
+        slider.set_round_digits(0);
+        row.append(&slider);
+        let value = label("Auto", "small");
+        value.set_width_chars(5);
+        row.append(&value);
+        let display = value.clone();
+        slider.connect_value_changed(move |s| {
+            if s.is_sensitive() {
+                display.set_text(&format!("{:.0}", s.value() * 1000.));
+            }
+        });
+        Self {
+            row,
+            lock,
+            slider,
+            value,
+        }
+    }
+    fn enable(&self, on: bool) {
+        active(&self.lock, !on);
+        self.slider.set_sensitive(on);
+        self.value.set_text(&self.target().to_string());
+    }
+    fn target(&self) -> u64 {
+        self.slider.value().round() as u64 * 1000
+    }
+}
+
+struct Editor {
+    fans: [FanControl; 2],
+    due: Cell<Option<Instant>>,
+    dragging: Cell<bool>,
+    message: Label,
+    open: Cell<bool>,
+    running: Cell<[bool; 2]>,
+    dirty: Cell<[bool; 2]>,
+}
+impl Editor {
+    fn show(&self, on: bool) {
+        self.open.set(on);
+        self.due.set(None);
+        self.dragging.set(false);
+        self.dirty.set([false; 2]);
+        for (fan, manual) in self.fans.iter().zip(self.running.get()) {
+            fan.row.set_visible(on);
+            fan.enable(on && manual);
+        }
+        if on {
+            self.hint();
+        }
+    }
+    fn hint(&self) {
+        self.message.set_text(match self.running.get() {
+            [false, false] => tr(
+                "Turn off Auto to apply the selected fan's RPM target.",
+                "Desative Auto para aplicar as RPM da ventoinha escolhida.",
+            ),
+            [true, false] => tr("CPU manual • GPU automatic", "CPU manual • GPU automática"),
+            [false, true] => tr("CPU automatic • GPU manual", "CPU automática • GPU manual"),
+            [true, true] => tr(
+                "Both fans manual • Turn on Auto to restore firmware control.",
+                "CPU e GPU manuais • Ative Auto para devolver o canal ao firmware.",
+            ),
+        });
+    }
+    fn targets(&self, toggle: Option<usize>) -> Action {
+        let running = self.running.get();
+        let dirty = self.dirty.replace([false; 2]);
+        let pair = std::array::from_fn(|i| {
+            let switching = toggle == Some(i);
+            let manual = if switching { !running[i] } else { running[i] };
+            if !manual {
+                Target::Auto
+            } else if switching || dirty[i] {
+                Target::Rpm(self.fans[i].target())
+            } else {
+                Target::Hold
+            }
+        });
+        if pair == [Target::Auto; 2] {
+            Action::Change(Setting::Fan, "auto".into())
+        } else {
+            Action::Custom(pair)
+        }
+    }
+    fn toggle(&self, index: usize, q: &Queue) {
+        if !self.open.get() || q.borrow().is_some() {
+            return;
+        }
+        self.due.set(None);
+        q.replace(Some(self.targets(Some(index))));
+    }
+    fn flush(&self, q: &Queue, now: Instant) {
+        if self.open.get()
+            && self.running.get().contains(&true)
+            && !self.dragging.get()
+            && self.due.get().is_some_and(|deadline| now >= deadline)
+            && q.borrow().is_none()
+        {
+            self.due.set(None);
+            q.replace(Some(self.targets(None)));
+        }
+    }
+}
 struct Meter {
+    card: Row,
     rpm: Rc<Cell<u64>>,
     number: Label,
     temp: Label,
@@ -148,11 +298,14 @@ impl Meter {
         card.add_css_class("card");
         card.set_vexpand(true);
         fans.append(&card);
-        card.append(&label(&format!("VENTOINHA {name}"), "small"));
+        card.append(&label(
+            tr(&format!("{name} FAN"), &format!("VENTOINHA {name}")),
+            "small",
+        ));
         let face = gtk::Overlay::new();
         card.append(&face);
         let area = DrawingArea::new();
-        area.set_content_height(165);
+        area.set_content_height(145);
         area.set_vexpand(true);
         face.set_child(Some(&area));
         let center = Row::new(Vertical, 0);
@@ -177,7 +330,8 @@ impl Meter {
                 #[upgrade_or]
                 glib::ControlFlow::Break,
                 move || {
-                    if area.is_mapped()
+                    if !cfg!(test)
+                        && area.is_mapped()
                         && speed.get() > 0
                         && area.settings().is_gtk_enable_animations()
                     {
@@ -211,6 +365,7 @@ impl Meter {
             let _ = draw::graph(ctx, w, h, &data.borrow());
         });
         Self {
+            card,
             rpm,
             number,
             temp,
@@ -253,10 +408,10 @@ pub fn run(demo: bool) -> AppResult<()> {
     header.set_decoration_layout(Some(":minimize,close"));
     let brand = Row::new(Vertical, 0);
     let logo = label("", "logo");
-    logo.set_markup("Nitro<span foreground='#bcbcbc'>Sense</span>");
+    logo.set_markup("Nitro<span foreground='#ff6624'>Sense</span>");
     logo.set_xalign(0.);
     brand.append(&logo);
-    let subtitle = label("Conectando…", "muted");
+    let subtitle = label(tr("Connecting…", "Conectando…"), "muted");
     subtitle.set_xalign(0.);
     brand.append(&subtitle);
     header.pack_start(&brand);
@@ -265,22 +420,21 @@ pub fn run(demo: bool) -> AppResult<()> {
     let queue = Queue::default();
     let content = Row::new(Horizontal, 12);
     content.add_css_class("content");
-    let scroll = gtk::ScrolledWindow::builder().child(&content).build();
     let overlay = gtk::Overlay::new();
-    overlay.set_child(Some(&scroll));
+    overlay.set_child(Some(&content));
     window.set_child(Some(&overlay));
-    let mut drawer = settings::Drawer::new(&header, &overlay, &scroll, &queue);
+    let mut drawer = settings::Drawer::new(&header, &overlay, &content, &queue);
     let left = Row::new(Vertical, 12);
     left.set_size_request(510, -1);
     left.set_hexpand(true);
     content.append(&left);
-    let body = panel(&left, "CONTROLE DAS VENTOINHAS");
+    let body = panel(&left, tr("FAN CONTROL", "CONTROLE DAS VENTOINHAS"));
     body.set_vexpand(true);
     let fanbar = segments(&body);
-    let auto = button(&fanbar, "Automático", &queue, || {
+    let auto = button(&fanbar, tr("Automatic", "Automático"), &queue, || {
         Action::Change(Setting::Fan, "auto".into())
     });
-    let max = button(&fanbar, "Máximo", &queue, || {
+    let max = button(&fanbar, tr("Max", "Máximo"), &queue, || {
         Action::Change(Setting::Fan, "max".into())
     });
     let custom = Button::with_label("Manual");
@@ -289,60 +443,39 @@ pub fn run(demo: bool) -> AppResult<()> {
     fans.set_homogeneous(true);
     fans.set_vexpand(true);
     body.append(&fans);
-    let manual = Row::new(Horizontal, 10);
-    let sliders = ["CPU", "GPU"].map(|name| {
-        let col = Row::new(Vertical, 0);
-        col.set_hexpand(true);
-        col.append(&label(name, "small"));
-        let scale = gtk::Scale::with_range(Horizontal, 1., 8., 1.);
-        scale.set_digits(0);
-        scale.set_draw_value(true);
-        scale.set_value(3.);
-        scale.set_round_digits(0);
-        scale.set_format_value_func(|_, v| format!("{v:.0}000 RPM"));
-        col.append(&scale);
-        manual.append(&col);
-        scale
-    });
-    let targets = sliders.clone();
-    button(&manual, "Aplicar", &queue, move || {
-        Action::Custom(targets.each_ref().map(|s| s.value().round() as u64 * 1000).map(crate::fan::Target::Rpm))
-    });
-    manual.set_visible(false);
-    body.append(&manual);
-    let edit = manual.clone();
-    custom.connect_clicked(move |_| edit.set_visible(!edit.is_visible()));
-    let message = label("Lendo o hardware…", "muted");
+    let footer = Row::new(Horizontal, 6);
+    let message = label(tr("Reading hardware…", "Lendo o hardware…"), "muted");
     message.set_xalign(0.);
-    message.set_wrap(true);
-    message.set_max_width_chars(60);
-    body.append(&message);
-    let plan = panel(&left, "PLANO DE ENERGIA");
+    message.set_hexpand(true);
+    message.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    message.connect_label_notify(|l| l.set_tooltip_text(Some(&l.label())));
+    footer.append(&message);
+    body.append(&footer);
+    let plan = panel(&left, tr("POWER PLAN", "PLANO DE ENERGIA"));
     let supply = segments(&plan);
-    let sources = ["Tomada", "Bateria"].map(|n| {
+    let sources = [tr("AC", "Tomada"), tr("Battery", "Bateria")].map(|n| {
         let b = Button::with_label(n);
         b.set_can_target(false);
         b.set_focusable(false);
         supply.append(&b);
         b
     });
-    let modes = Row::new(Vertical, 6);
+    let modes = Row::new(Horizontal, 6);
+    modes.set_homogeneous(true);
     plan.append(&modes);
-    let mut buttons = vec![];
-    for pair in [
-        [("Eco", "eco"), ("Silencioso", "quiet")],
-        [("Equilibrado", "balanced"), ("Desempenho", "performance")],
-    ] {
-        let row = Row::new(Horizontal, 6);
-        row.set_homogeneous(true);
-        modes.append(&row);
-        for (title, id) in pair {
-            let b = button(&row, title, &queue, move || {
-                Action::Change(Setting::Mode, id.into())
-            });
-            buttons.push((id, b));
-        }
-    }
+    let buttons = [
+        ("Eco", "eco"),
+        (tr("Quiet", "Silencioso"), "quiet"),
+        (tr("Balanced", "Equilibrado"), "balanced"),
+        (tr("Performance", "Desempenho"), "performance"),
+    ]
+    .map(|(title, id)| {
+        let b = button(&modes, title, &queue, move || {
+            Action::Change(Setting::Mode, id.into())
+        });
+        b.set_visible(false);
+        (id, b)
+    });
     let note = label("—", "muted");
     note.set_xalign(0.);
     plan.append(&note);
@@ -350,16 +483,110 @@ pub fn run(demo: bool) -> AppResult<()> {
     right.set_hexpand(true);
     right.set_size_request(420, -1);
     content.append(&right);
-    let monitor = panel(&right, "MONITORAMENTO");
+    let monitor = panel(&right, tr("MONITORING", "MONITORAMENTO"));
     monitor.set_vexpand(true);
     let legend = Row::new(Horizontal, 6);
-    let key = label("▏ Temperatura", "warn");
+    let key = label(tr("▏ Temperature", "▏ Temperatura"), "warn");
     key.set_hexpand(true);
     key.set_xalign(0.);
     legend.append(&key);
-    legend.append(&label("Últimas 120 leituras", "muted"));
+    legend.append(&label(
+        tr("Last 120 readings", "Últimas 120 leituras"),
+        "muted",
+    ));
     monitor.append(&legend);
     let meters = ["CPU", "GPU"].map(|n| Meter::new(&fans, &monitor, n));
+    let controls = meters.each_ref().map(|m| FanControl::new(&m.card));
+    let editor = Rc::new(Editor {
+        fans: controls,
+        due: Cell::new(None),
+        dragging: Cell::new(false),
+        message: message.clone(),
+        open: Cell::new(false),
+        running: Cell::new([false; 2]),
+        dirty: Cell::new([false; 2]),
+    });
+    editor.show(false);
+    for (i, f) in editor.fans.iter().enumerate() {
+        let weak = Rc::downgrade(&editor);
+        f.slider.connect_value_changed(move |s| {
+            if let Some(e) = weak.upgrade() {
+                if e.open.get() && e.running.get()[i] && s.is_sensitive() {
+                    let mut dirty = e.dirty.get();
+                    dirty[i] = true;
+                    e.dirty.set(dirty);
+                    e.due.set(Some(Instant::now() + Duration::from_millis(150)));
+                }
+            }
+        });
+        let events = gtk::EventControllerLegacy::new();
+        events.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(&editor);
+        events.connect_event(move |_, event| {
+            use gtk::gdk::EventType;
+            if let Some(e) = weak.upgrade() {
+                match event.event_type() {
+                    EventType::ButtonPress | EventType::TouchBegin => e.dragging.set(true),
+                    EventType::ButtonRelease | EventType::TouchEnd => {
+                        e.dragging.set(false);
+                        if e.due.get().is_some() {
+                            e.due.set(Some(Instant::now()));
+                        }
+                    }
+                    EventType::TouchCancel | EventType::GrabBroken => e.dragging.set(false),
+                    _ => {}
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        f.slider.add_controller(events);
+        let weak = Rc::downgrade(&editor);
+        let q = queue.clone();
+        f.lock.connect_clicked(move |_| {
+            if let Some(e) = weak.upgrade() {
+                e.toggle(i, &q)
+            }
+        });
+    }
+    {
+        let e = editor.clone();
+        let others = [auto.downgrade(), max.downgrade()];
+        let q = queue.clone();
+        custom.connect_clicked(move |b| {
+            if e.open.get() || q.borrow().is_some() {
+                return;
+            }
+            e.show(true);
+            if others[1]
+                .upgrade()
+                .is_some_and(|m| m.has_css_class("active"))
+            {
+                q.replace(Some(Action::Change(Setting::Fan, "auto".into())));
+            }
+            for other in others.iter().filter_map(|w| w.upgrade()) {
+                active(&other, false);
+            }
+            active(b, true);
+        });
+    }
+    for b in [&auto, &max] {
+        let e = editor.clone();
+        let manual = custom.downgrade();
+        b.connect_clicked(move |_| {
+            e.show(false);
+            if let Some(b) = manual.upgrade() {
+                active(&b, false);
+            }
+        });
+    }
+    #[cfg(test)]
+    let handles = (
+        queue.clone(),
+        editor.clone(),
+        custom.clone(),
+        auto.clone(),
+        max.clone(),
+    );
     if demo {
         // Only the explicitly simulated preview starts with populated charts.
         for (meter, base, phase) in [(&meters[0], 50., 0.), (&meters[1], 40., 1.5)] {
@@ -393,28 +620,33 @@ pub fn run(demo: bool) -> AppResult<()> {
     let mut simulated = demo.then(preview);
     let mut next = Instant::now();
     let mut refresh_settings = Instant::now();
-    let mut initialized = false;
+    let mut supply_seen = Value::Null;
     #[cfg(test)]
     let test_drawer = demo.then(|| drawer.test_handles());
-    let timer = glib::timeout_add_local(Duration::from_millis(100), move || {
+    let timer = glib::timeout_add_local(Duration::from_millis(50), move || {
         if job.as_ref().is_some_and(|j| j.is_finished()) {
-            let (result, notice) = job
-                .take()
-                .unwrap()
-                .join()
-                .unwrap_or_else(|_| (Err("Falha na leitura do hardware".into()), None));
+            let (result, notice) = job.take().unwrap().join().unwrap_or_else(|_| {
+                (
+                    Err(tr("Hardware read failed", "Falha na leitura do hardware").into()),
+                    None,
+                )
+            });
             writing.set(false);
             next = Instant::now() + Duration::from_secs(3);
             match result {
                 Err(e) => {
+                    editor.show(false);
                     drawer.failed(&e);
                     refresh_settings = Instant::now();
                     queue.take();
-                    subtitle.set_text("Hardware indisponível");
+                    subtitle.set_text(tr("Hardware unavailable", "Hardware indisponível"));
                     message.set_text(&e);
                     left.set_sensitive(false);
 
-                    note.set_text("Abra o terminal como administrador em um modelo compatível.");
+                    note.set_text(tr(
+                        "Run as administrator on a supported laptop.",
+                        "Abra o terminal como administrador em um modelo compatível.",
+                    ));
                     for m in &meters {
                         m.update(None, None);
                     }
@@ -432,7 +664,6 @@ pub fn run(demo: bool) -> AppResult<()> {
                         m.update(rpm[k].as_u64(), state["temperaturesC"][k].as_u64());
                     }
                     for (key, b) in [("auto", &auto), ("max", &max), ("custom", &custom)] {
-                        active(b, state["fan"] == key);
                         b.set_sensitive(
                             state["basicFans"]
                                 .as_array()
@@ -445,45 +676,92 @@ pub fn run(demo: bool) -> AppResult<()> {
                     if !valid {
                         custom.set_sensitive(false);
                     }
-                    if !custom.is_sensitive() {
-                        manual.set_visible(false);
-                    }
-                    if !initialized && valid {
-                        for (k, slider) in ["cpu", "gpu"].into_iter().zip(&sliders) {
-                            slider.set_value(rpm[k].as_u64().unwrap().div_ceil(1000).min(8) as f64);
+                    let running = [0usize, 1]
+                        .map(|i| state["fan"] == "custom" && state["fanManual"][i] == true);
+                    let changed = editor.running.replace(running) != running;
+                    if !custom.is_sensitive() || supply_seen != state["power"] {
+                        if matches!(queue.borrow().as_ref(), Some(Action::Custom(_))) {
+                            queue.take();
                         }
-                        initialized = true;
+                        editor.show(false);
+                    } else if editor.open.get() && changed {
+                        editor.show(true);
+                    }
+                    if state["fan"] == "max" && queue.borrow().is_none() {
+                        editor.show(false);
+                    }
+                    supply_seen = state["power"].clone();
+                    for (key, b) in [("auto", &auto), ("max", &max), ("custom", &custom)] {
+                        active(
+                            b,
+                            if editor.open.get() {
+                                key == "custom"
+                            } else {
+                                state["fan"] == key
+                            },
+                        );
+                    }
+                    if !editor.open.get() && valid {
+                        for (k, f) in ["cpu", "gpu"].into_iter().zip(&editor.fans) {
+                            f.slider
+                                .set_value(rpm[k].as_u64().unwrap().div_ceil(1000).min(8) as f64);
+                        }
                     }
                     for (id, b) in &buttons {
                         active(b, state["mode"] == *id);
-                        b.set_sensitive(
-                            demo || state["basicModes"]
-                                .as_array()
-                                .is_some_and(|v| v.iter().any(|x| x == *id)),
-                        );
+                        b.set_visible(visible_mode(&state, id));
                     }
                     active(&sources[0], state["power"] == "ac");
                     active(&sources[1], state["power"] == "battery");
                     note.set_text(if demo {
-                        "Prévia sem acesso ao hardware"
+                        tr(
+                            "Preview without hardware access",
+                            "Prévia sem acesso ao hardware",
+                        )
                     } else if state["power"] == "ac" {
-                        "Na tomada • preferências por fonte de energia"
+                        tr(
+                            "Plugged in • preferences by power source",
+                            "Na tomada • preferências por fonte de energia",
+                        )
                     } else if state["power"] == "battery" {
-                        "Na bateria • preferências por fonte de energia"
+                        tr(
+                            "On battery • preferences by power source",
+                            "Na bateria • preferências por fonte de energia",
+                        )
                     } else {
-                        "Fonte de energia desconhecida"
+                        tr("Unknown power source", "Fonte de energia desconhecida")
                     });
                     if let Some(values) = values {
                         drawer.refresh(&values, demo, notice.as_deref());
                     }
-                    message.set_text(notice.as_deref().unwrap_or(match state["fan"].as_str() {
-                        Some("auto") => "O firmware controla as ventoinhas da CPU e GPU.",
-                        Some("max") => "Ventoinhas em velocidade máxima.",
-                        Some("custom") => "Controle manual das ventoinhas.",
-                        _ => "Aguardando leitura das ventoinhas.",
-                    }));
+                    if editor.open.get() && notice.is_none() {
+                        editor.hint();
+                    } else {
+                        message.set_text(notice.as_deref().unwrap_or(
+                            match state["fan"].as_str() {
+                                Some("auto") => tr(
+                                    "Firmware controls both fans.",
+                                    "O firmware controla as ventoinhas da CPU e GPU.",
+                                ),
+                                Some("max") => tr(
+                                    "Both fans at maximum speed.",
+                                    "Ventoinhas em velocidade máxima.",
+                                ),
+                                Some("custom") => {
+                                    tr("Manual fan control.", "Controle manual das ventoinhas.")
+                                }
+                                _ => tr(
+                                    "Waiting for fan readings.",
+                                    "Aguardando leitura das ventoinhas.",
+                                ),
+                            },
+                        ));
+                    }
                 }
             }
+        }
+        if job.is_none() {
+            editor.flush(&queue, Instant::now());
         }
         if job.is_none() && (Instant::now() >= next || queue.borrow().is_some()) {
             let action = queue.take();
@@ -494,9 +772,14 @@ pub fn run(demo: bool) -> AppResult<()> {
                 if let Some(a) = &action {
                     drawer.begin(a);
                 }
-                message.set_text("Aplicando e verificando…");
+                message.set_text(tr("Applying and verifying…", "Aplicando e verificando…"));
             }
-            let config = changed || Instant::now() >= refresh_settings;
+            // Fan commands do not change battery, keyboard or USB settings.
+            let fan_action = matches!(
+                action,
+                Some(Action::Custom(_) | Action::Change(Setting::Fan, _))
+            );
+            let config = !fan_action && (changed || Instant::now() >= refresh_settings);
             if config {
                 refresh_settings = Instant::now() + Duration::from_secs(30);
             }
@@ -523,6 +806,74 @@ pub fn run(demo: bool) -> AppResult<()> {
     #[cfg(test)]
     if demo {
         let view = window.clone();
+        let (q, editor, manual, auto, max) = handles;
+        fn hover_buttons(w: &gtk::Widget, on: bool) {
+            if w.has_css_class("close") || w.has_css_class("minimize") {
+                if on {
+                    w.set_state_flags(gtk::StateFlags::PRELIGHT, false);
+                } else {
+                    w.unset_state_flags(gtk::StateFlags::PRELIGHT);
+                }
+            }
+            let mut node = w.first_child();
+            while let Some(c) = node {
+                hover_buttons(&c, on);
+                node = c.next_sibling();
+            }
+        }
+        let win = view.clone();
+        glib::timeout_add_local_once(Duration::from_millis(550), move || {
+            hover_buttons(win.upcast_ref(), true);
+            manual.emit_clicked();
+            let [cpu, gpu] = &editor.fans;
+            assert!(!cpu.slider.is_sensitive() && !gpu.slider.is_sensitive());
+            glib::timeout_add_local_once(Duration::from_millis(250), move || {
+                assert_eq!((win.width(), win.height()), (1100, 700));
+                let image = gtk::WidgetPaintable::new(Some(&win));
+                let snap = gtk::Snapshot::new();
+                image.snapshot(&snap, win.width() as f64, win.height() as f64);
+                win.renderer()
+                    .unwrap()
+                    .render_texture(&snap.to_node().unwrap(), None)
+                    .save_to_png("target/manual-preview.png")
+                    .unwrap();
+                hover_buttons(win.upcast_ref(), false);
+                let [cpu, gpu] = &editor.fans;
+                cpu.lock.emit_clicked();
+                use Target::*;
+                assert_eq!(q.take(), Some(Action::Custom([Rpm(3000), Auto])));
+                editor.running.set([true, false]);
+                editor.show(true);
+                assert!(cpu.slider.is_sensitive() && !gpu.slider.is_sensitive());
+                cpu.slider.set_value(4.);
+                editor.dragging.set(true);
+                let later = Instant::now() + Duration::from_secs(1);
+                editor.flush(&q, later);
+                assert!(q.borrow().is_none());
+                editor.dragging.set(false);
+                editor.flush(&q, later);
+                assert_eq!(q.take(), Some(Action::Custom([Rpm(4000), Auto])));
+                gpu.lock.emit_clicked();
+                assert_eq!(q.take(), Some(Action::Custom([Hold, Rpm(3000)])));
+                editor.running.set([true, true]);
+                editor.show(true);
+                cpu.lock.emit_clicked();
+                assert_eq!(q.take(), Some(Action::Custom([Auto, Hold])));
+                editor.running.set([false, true]);
+                editor.show(true);
+                assert!(!cpu.slider.is_sensitive() && gpu.slider.is_sensitive());
+                gpu.lock.emit_clicked();
+                assert!(matches!(q.take(),Some(Action::Change(Setting::Fan,v)) if v=="auto"));
+                editor.running.set([false, false]);
+                max.emit_clicked();
+                assert!(editor.fans.iter().all(|f| !f.row.is_visible()));
+                glib::timeout_add_local_once(Duration::from_millis(350), move || {
+                    manual.emit_clicked();
+                    auto.emit_clicked();
+                    assert!(!editor.open.get());
+                });
+            });
+        });
         glib::timeout_add_local_once(Duration::from_millis(1500), move || {
             let image = gtk::WidgetPaintable::new(Some(&view));
             let snapshot = gtk::Snapshot::new();
@@ -533,9 +884,9 @@ pub fn run(demo: bool) -> AppResult<()> {
             }
             let (gear, panel, toggle) = test_drawer.unwrap();
             gear.emit_clicked();
-            let opened = panel.is_visible() && !scroll.is_sensitive();
+            let opened = panel.is_visible() && !content.is_sensitive();
             gear.emit_clicked();
-            let closed = !panel.is_visible() && scroll.is_sensitive();
+            let closed = !panel.is_visible() && content.is_sensitive();
             gear.emit_clicked();
             toggle.emit_clicked();
             let window = view.clone();
@@ -543,7 +894,7 @@ pub fn run(demo: bool) -> AppResult<()> {
                 if opened
                     && closed
                     && panel.is_visible()
-                    && toggle.label().as_deref() == Some("Desligado")
+                    && toggle.label().as_deref() == Some(tr("Off", "Desligado"))
                     && toggle.is_sensitive()
                 {
                     let paint = gtk::WidgetPaintable::new(Some(&panel));
@@ -572,11 +923,11 @@ mod tests {
     fn render_preview() {
         let start = std::time::SystemTime::now();
         run(true).unwrap();
-        let scroll = gtk::ScrolledWindow::new();
+        let content = Row::new(Horizontal, 0);
         let mut drawer = settings::Drawer::new(
             &gtk::HeaderBar::new(),
             &gtk::Overlay::new(),
-            &scroll,
+            &content,
             &Queue::default(),
         );
         let (gear, panel, _) = drawer.test_handles();
@@ -584,16 +935,35 @@ mod tests {
         drawer.failed("Falha simulada");
         assert!(gear.is_sensitive());
         gear.emit_clicked();
-        assert!(!panel.is_visible() && scroll.is_sensitive());
+        assert!(!panel.is_visible() && content.is_sensitive());
         let image = std::fs::metadata("target/nitrosense-preview.png").unwrap();
         let settings = std::fs::metadata("target/settings-preview.png").unwrap();
         assert!(settings.modified().unwrap() >= start);
         assert!(image.modified().unwrap() >= start && image.len() > 1000);
     }
     #[test]
+    fn profiles_follow_source_and_model() {
+        let visible = |state: Value| {
+            control::MODES
+                .iter()
+                .filter_map(|&(_, id)| visible_mode(&state, id).then_some(id))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            visible(json!({"power":"ac"})),
+            ["quiet", "balanced", "performance"]
+        );
+        assert_eq!(visible(json!({"power":"battery"})), ["balanced", "eco"]);
+        assert_eq!(
+            visible(json!({"power":"ac","basicModes":["eco","balanced"]})),
+            ["balanced"]
+        );
+        assert!(visible(json!({})).is_empty());
+    }
+    #[test]
     fn preview_keeps_cpu_gpu_targets_separate() {
         let mut sample = preview();
-        sample.simulate(Action::Custom([4000, 5000].map(crate::fan::Target::Rpm)));
+        sample.simulate(Action::Custom([4000, 5000].map(Target::Rpm)));
         assert_eq!(sample.rpm, json!({"cpu":4000,"gpu":5000}));
         assert_eq!(sample.state["fan"], "custom");
         sample.simulate(Action::Change(Setting::Fan, "auto".into()));
