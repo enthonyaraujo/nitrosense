@@ -76,7 +76,7 @@ impl Sample {
                 };
                 self.state["fan"] = json!(fan);
             }
-            Action::Custom([cpu, gpu]) => {
+            Action::Custom([crate::fan::Target::Rpm(cpu), crate::fan::Target::Rpm(gpu)]) => {
                 self.state["fan"] = json!("custom");
                 self.rpm = json!({"cpu":cpu,"gpu":gpu});
             }
@@ -306,7 +306,7 @@ pub fn run(demo: bool) -> AppResult<()> {
     });
     let targets = sliders.clone();
     button(&manual, "Aplicar", &queue, move || {
-        Action::Custom(targets.each_ref().map(|s| s.value().round() as u64 * 1000))
+        Action::Custom(targets.each_ref().map(|s| s.value().round() as u64 * 1000).map(crate::fan::Target::Rpm))
     });
     manual.set_visible(false);
     body.append(&manual);
@@ -593,7 +593,7 @@ mod tests {
     #[test]
     fn preview_keeps_cpu_gpu_targets_separate() {
         let mut sample = preview();
-        sample.simulate(Action::Custom([4000, 5000]));
+        sample.simulate(Action::Custom([4000, 5000].map(crate::fan::Target::Rpm)));
         assert_eq!(sample.rpm, json!({"cpu":4000,"gpu":5000}));
         assert_eq!(sample.state["fan"], "custom");
         sample.simulate(Action::Change(Setting::Fan, "auto".into()));

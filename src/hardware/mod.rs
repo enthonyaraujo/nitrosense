@@ -51,12 +51,28 @@ pub fn supply() -> AppResult<&'static str> {
 }
 
 fn decode_behavior(word: u64) -> AppResult<u64> {
-    match (word & 3, (word >> 6) & 3) {
-        (1, 1) => Ok(0),
-        (2, 2) => Ok(1),
-        (3, 3) => Ok(2),
-        _ => Err("Mixed or unknown CPU/GPU fan behavior.".into()),
+    match word {
+        0x41 => Ok(0),
+        0x82 => Ok(1),
+        0xc3 | 0x43 | 0xc1 => Ok(2),
+        _ => Err("Unknown CPU/GPU fan behavior.".into()),
     }
+}
+
+// Keep the auto flag independent of the dormant speed register.
+fn active_percent(raw: u64, mut percent: [u64; 2]) -> AppResult<[u64; 2]> {
+    decode_behavior(raw)?;
+    for (i, shift) in [0, 6].into_iter().enumerate() {
+        if percent[i] > 100 {
+            return Err("Invalid fan percentage.".into());
+        }
+        if (raw >> shift) & 3 != 3 {
+            percent[i] = crate::fan::AUTO;
+        } else if percent[i] == 0 {
+            return Err("Missing manual fan percentage.".into());
+        }
+    }
+    Ok(percent)
 }
 fn behavior_word(mode: u64) -> AppResult<u64> {
     if mode > 2 {
@@ -73,25 +89,63 @@ fn fan_limits() -> Value {
     )
 }
 
-fn fan_data(mode: u64, percent: [u64; 2]) -> AppResult<Value> {
-    if percent.iter().any(|&p| p > 100) {
-        return Err("Invalid fan percentage.".into());
-    }
+fn fan_data(raw: u64, percent: [u64; 2]) -> AppResult<Value> {
+    let mode = decode_behavior(raw)?;
+    let percent = active_percent(raw, percent)?;
     let rows = [0, 1].map(|i| {
         json!({"fan_name":(["CPU","GPU"][i]),"fan_index":0,
-        "fan_custom_auto":u8::from(mode!=2),"fan_custom_speed":percent[i]})
+        "fan_custom_auto":u8::from(percent[i]==crate::fan::AUTO),"fan_custom_speed":percent[i]})
     });
     Ok(json!({"mode":mode,"custom_fan_data":rows}))
 }
 
-fn manual_words(percent: [u64; 2]) -> AppResult<[u64; 2]> {
-    if !percent
-        .iter()
-        .all(|p| (crate::fan::FLOOR..=100).contains(p))
-    {
-        return Err("Invalid manual fan speed.".into());
+// The low mask selects CPU (bit 0) and GPU (bit 3). Switch the automatic
+// group first, then enable only the requested manual channel.
+struct FanPlan {
+    behavior: &'static [u64],
+    expected: u64,
+    speeds: [Option<u64>; 2],
+}
+impl FanPlan {
+    fn new(percent: [u64; 2]) -> AppResult<Self> {
+        use crate::fan::{AUTO, FLOOR};
+        let (behavior, expected): (&[u64], u64) = match percent {
+            [AUTO, AUTO] => return Err("Missing manual channel.".into()),
+            [_, AUTO] => (&[0x400008, 0x030001], 0x43),
+            [AUTO, _] => (&[0x010001, 0xc00008], 0xc1),
+            _ => (&[0xc30009], 0xc3),
+        };
+        let mut speeds = [None; 2];
+        for (i, p) in percent.into_iter().enumerate() {
+            if p == AUTO {
+                continue;
+            }
+            if !(FLOOR..=100).contains(&p) {
+                return Err("Invalid manual fan speed.".into());
+            }
+            speeds[i] = Some([1, 4][i] | (p << 8));
+        }
+        Ok(Self {
+            behavior,
+            expected,
+            speeds,
+        })
     }
-    Ok([1 | (percent[0] << 8), 4 | (percent[1] << 8)])
+    fn apply(&self, hw: &impl v15::Firmware, source: &str) -> AppResult<()> {
+        for &word in self.behavior {
+            if hw.power()? != source {
+                return Err("Power changed during fan setup.".into());
+            }
+            hw.set("SetGamingFanBehavior", word)?;
+        }
+        for word in self.speeds.into_iter().flatten() {
+            if hw.power()? != source || hw.get("GetGamingFanBehavior", 9)? != self.expected {
+                return Err("Fan behavior or power changed during write.".into());
+            }
+            hw.set("SetGamingFanSpeed", word)?;
+        }
+        Ok(())
+    }
 }
 
 pub struct Session {
@@ -169,7 +223,7 @@ impl Session {
         Ok(self.gaming("GetGamingSysInfo", Input::Word(code))? & 65535)
     }
     fn fan(&self) -> AppResult<Value> {
-        let mode = decode_behavior(self.gaming("GetGamingFanBehavior", Input::Word(9))?)?;
+        let mode = self.gaming("GetGamingFanBehavior", Input::Word(9))?;
         let channel = |id| self.gaming("GetGamingFanSpeed", Input::Word(id));
         fan_data(mode, [channel(1)?, channel(4)?])
     }
@@ -182,17 +236,15 @@ impl Session {
             return self.behavior(mode);
         }
         let percent = crate::fan::manual(value).ok_or("Missing CPU/GPU percentages.")?;
-        let words = manual_words(percent)?;
+        let plan = FanPlan::new(percent)?;
+        let source = supply()?;
         for id in [0x201, 0x601] {
             if !(1..=20000).contains(&self.sensor(id)?) {
                 return Err("Both fans must report positive RPM.".into());
             }
         }
         let write = || -> AppResult<()> {
-            self.behavior(2)?;
-            for word in words {
-                self.set("SetGamingFanSpeed", word)?;
-            }
+            plan.apply(&self.wmi, source)?;
             if crate::fan::manual(&self.fan()?) != Some(percent) {
                 return Err("Manual speed readback failed.".into());
             }
@@ -298,6 +350,23 @@ impl Session {
 }
 
 impl Acer for Session {
+    fn fan_curve(&self) -> Option<[crate::fan::Curve; 2]> {
+        use crate::fan::Curve;
+        // Measured on the verified profile, see docs/investigacao-anv15-51.md.
+        // The restricted V15 adapter keeps its own conservative tuning path.
+        (self.model == "Nitro ANV15-51" && bios("BIOSVersion").as_deref() == Ok("V1.60")).then_some(
+            [
+                Curve {
+                    at_60: 4922,
+                    at_max: 7486,
+                },
+                Curve {
+                    at_60: 4770,
+                    at_max: 7116,
+                },
+            ],
+        )
+    }
     fn cancel_performance(&mut self) -> AppResult<()> {
         if crate::power::owns_offset() {
             self.leave_performance()?;

@@ -362,6 +362,7 @@ fn fan_settings_survive_changes() {
 struct FanMock {
     device: Device,
     reject: bool,
+    calibrated: bool,
 }
 
 impl FanMock {
@@ -380,11 +381,24 @@ impl FanMock {
         Self {
             device,
             reject: false,
+            calibrated: false,
         }
     }
 }
 
 impl Acer for FanMock {
+    fn fan_curve(&self) -> Option<[fan::Curve; 2]> {
+        self.calibrated.then_some([
+            fan::Curve {
+                at_60: 4800,
+                at_max: 8000,
+            },
+            fan::Curve {
+                at_60: 3600,
+                at_max: 6000,
+            },
+        ])
+    }
     fn call(&mut self, op: &str, value: Value) -> control::AppResult<Value> {
         let result = self.device.call(op, value)?;
         if op == "set-fan" {
@@ -399,22 +413,42 @@ impl Acer for FanMock {
 }
 
 #[test]
+fn calibrated_targets_finish_after_two_stable_readings() {
+    let mut mock = FanMock::new();
+    mock.calibrated = true;
+    let elapsed = std::cell::Cell::new(std::time::Duration::ZERO);
+    let result = fan::tune(&mut mock, [4000, 5000].map(fan::Target::Rpm), "ac", |d| {
+        elapsed.set(elapsed.get() + d)
+    })
+    .unwrap();
+    assert_eq!(result["withinTolerance"], true);
+    assert_eq!(mock.device.writes.len(), 1);
+    assert_eq!(elapsed.get().as_millis(), 900);
+}
+
+#[test]
 fn custom_tunes_each_fan_and_preserves_inactive_rows() {
     assert_eq!(
         parse(&["fan", "custom", "4000"], false),
-        Ok(Action::Custom([4000; 2]))
+        Ok(Action::Custom([4000; 2].map(fan::Target::Rpm)))
     );
     assert_eq!(
         parse(&["fan", "custom", "4000", "5000"], false),
-        Ok(Action::Custom([4000, 5000]))
+        Ok(Action::Custom([4000, 5000].map(fan::Target::Rpm)))
     );
+    assert_eq!(
+        parse(&["fan", "custom", "auto", "5000"], false),
+        Ok(Action::Custom([fan::Target::Auto, fan::Target::Rpm(5000)]))
+    );
+    assert!(fan::parse_saved("custom auto auto").is_err());
+    assert!(fan::parse_saved("custom auto 0%").is_err());
     assert!(parse(&["fan", "custom", "4000", "4500"], false).is_err());
     for invalid in ["0", "1500", "-1000", "9000", "invalid"] {
         assert!(parse(&["fan", "custom", invalid], false).is_err());
     }
     let mut mock = FanMock::new();
     let unused = mock.device.state["fan"]["custom_fan_data"][1].clone();
-    let result = fan::tune(&mut mock, [4000, 5000], "ac", |_| {}).unwrap();
+    let result = fan::tune(&mut mock, [4000, 5000].map(fan::Target::Rpm), "ac", |_| {}).unwrap();
     assert_eq!(result["withinTolerance"], true);
     assert_eq!(result["percent"]["cpu"], 50);
     assert_eq!(result["percent"]["gpu"], 80);
@@ -422,7 +456,13 @@ fn custom_tunes_each_fan_and_preserves_inactive_rows() {
     assert_eq!(mock.device.state["fan"]["custom_fan_data"][1], unused);
     let writes = mock.device.writes.len();
     assert!((1..=3).contains(&writes));
-    fan::tune(&mut mock, [4000, 5000], "ac", |_| panic!()).unwrap();
+    fan::tune(
+        &mut mock,
+        [4000, 5000].map(fan::Target::Rpm),
+        "ac",
+        |_| panic!(),
+    )
+    .unwrap();
     assert_eq!(writes, mock.device.writes.len());
     let mut restored = FanMock::new();
     fan::restore(&mut restored, label(&result, "preference"), |_| {}).unwrap();
@@ -432,12 +472,12 @@ fn custom_tunes_each_fan_and_preserves_inactive_rows() {
 #[test]
 fn custom_reports_unreachable_speed_and_stops_on_rejection() {
     let mut mock = FanMock::new();
-    let result = fan::tune(&mut mock, [8000; 2], "ac", |_| {}).unwrap();
+    let result = fan::tune(&mut mock, [8000; 2].map(fan::Target::Rpm), "ac", |_| {}).unwrap();
     assert_eq!(result["withinTolerance"], false);
     assert_eq!(result["rpm"]["gpu"], 6000);
     let mut rejected = FanMock::new();
     rejected.reject = true;
-    assert!(fan::tune(&mut rejected, [4000; 2], "ac", |_| {}).is_err());
+    assert!(fan::tune(&mut rejected, [4000; 2].map(fan::Target::Rpm), "ac", |_| {}).is_err());
     assert_eq!(rejected.device.writes.len(), 1);
 }
 
@@ -445,13 +485,19 @@ fn custom_reports_unreachable_speed_and_stops_on_rejection() {
 fn custom_rejects_invalid_data_before_writing() {
     let mut mock = FanMock::new();
     assert!(fan::restore(&mut mock, "custom 0% 110%", |_| {}).is_err());
-    assert!(fan::tune(&mut mock, [4000; 2], "battery", |_| {}).is_err());
+    assert!(fan::tune(
+        &mut mock,
+        [4000; 2].map(fan::Target::Rpm),
+        "battery",
+        |_| {}
+    )
+    .is_err());
     mock.device.state["rpm"]["gpu"] = Value::Null;
     assert!(fan::restore(&mut mock, "custom 40% 50%", |_| panic!()).is_err());
-    assert!(fan::tune(&mut mock, [4000; 2], "ac", |_| {}).is_err());
+    assert!(fan::tune(&mut mock, [4000; 2].map(fan::Target::Rpm), "ac", |_| {}).is_err());
     mock.device.state["rpm"]["gpu"] = json!(2000);
     mock.device.state["fans"][0]["fan_custom_max_speed"] = json!(6500);
-    assert!(fan::tune(&mut mock, [4000; 2], "ac", |_| {}).is_err());
+    assert!(fan::tune(&mut mock, [4000; 2].map(fan::Target::Rpm), "ac", |_| {}).is_err());
     assert!(mock.device.writes.is_empty());
 }
 

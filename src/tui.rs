@@ -481,7 +481,7 @@ impl Dashboard {
             let (action, result) = if self.custom_selected() {
                 let rpm = self.fan_targets();
                 self.targets = Some(rpm);
-                (Action::Custom(rpm), crate::v15::custom(rpm))
+                (Action::Custom(rpm.map(crate::fan::Target::Rpm)), crate::v15::custom(rpm.map(crate::fan::Target::Rpm)))
             } else {
                 let (kind, target) = OPTIONS[self.selected];
                 (
@@ -526,8 +526,8 @@ impl Dashboard {
             let target = self.fan_targets();
             self.targets = Some(target);
             (
-                Action::Custom(target),
-                crate::persist::custom(&mut hw, target),
+                Action::Custom(target.map(crate::fan::Target::Rpm)),
+                crate::persist::custom(&mut hw, target.map(crate::fan::Target::Rpm)),
             )
         } else {
             let (kind, target) = OPTIONS[self.selected];

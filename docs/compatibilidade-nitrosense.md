@@ -106,9 +106,13 @@ As alterações são conferidas após 0,5 e 3 segundos. No ANV15-51 V1.60, o dia
 
 O [adaptador V15](../src/hardware/v15.rs) usa o [ajuste por RPM](../src/fan.rs) com o bloqueio de hardware mantido até terminar as duas ventoinhas. A presença de `custom` em `basicFans` indica disponibilidade de leitura para tentar o ajuste. As escritas nos demais modelos ainda exigem confirmação física.
 
-O CLI exige os dois sensores ativos (0x201 e 0x601). Seleciona o comportamento manual dos dois canais com 0xC30009, confere 0xC3 e envia os percentuais à CPU (1) e à GPU (4). O piso de 30% é uma escolha conservadora do CLI. Não há tabela de RPM máximas presumidas por modelo. O ajuste usa as medições individuais, limita cada correção a 20 pontos percentuais e faz até três tentativas, com releituras em 0,5 e 3 segundos.
+O CLI exige os dois sensores ativos (0x201 e 0x601). Com as duas ventoinhas em Manual, envia `0xC30009` e confere `0xC3`. No modo misto, seleciona primeiro o canal automático e depois o manual. O retorno esperado é `0x43` para CPU manual ou `0xC1` para GPU manual. Somente os canais manuais recebem percentuais de velocidade. O piso de 30% é uma escolha conservadora do CLI. O ajuste usa as medições individuais, limita cada correção a 20 pontos percentuais e faz até três tentativas. O perfil básico mantém as verificações em 0,5 e 3 segundos.
 
-Se a rotação ficar fora da tolerância de 250 RPM e o firmware confirmar os percentuais, eles permanecem ativos e `withinTolerance` retorna falso. Se houver falha de escrita, queda para zero RPM ou alteração inesperada de modo, alimentação ou percentuais durante o ajuste após uma escrita, o CLI pede o automático nos dois canais e verifica o retorno 0x41. Uma falha de recuperação é informada separadamente. O perfil básico não grava esses valores nas preferências de login.
+No perfil verificado do ANV15-51 V1.60, a primeira estimativa usa as rotações medidas a 60% e no máximo. O ajuste pode terminar mais cedo quando duas amostras consecutivas ficam a até 250 RPM da meta e a diferença entre elas não passa de 120 RPM. O controlador verifica o modo e os percentuais durante a espera. A restauração de um perfil salvo mantém as duas verificações originais.
+
+Se a rotação ficar fora da tolerância de 250 RPM e o firmware confirmar os percentuais, eles permanecem ativos e `withinTolerance` retorna falso. Se houver falha de escrita, queda para zero RPM ou alteração inesperada de modo, alimentação ou percentuais durante o ajuste após uma escrita, o CLI pede o automático nos dois canais e verifica o retorno 0x41. Uma falha de recuperação é informada separadamente. As preferências por fonte guardam `auto` no lugar do percentual de cada canal automático.
+
+No ANV15-51 V1.60 na tomada, a leitura da BIOS confirmou 4.138 RPM na CPU com a GPU em Auto e 5.183 RPM na GPU com a CPU em Auto. Nos dois testes, o percentual armazenado da ventoinha automática permaneceu intacto. `persist apply` restaurou a CPU a 49% com a GPU em Auto.
 
 ### Desempenho no V15
 

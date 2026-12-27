@@ -24,6 +24,7 @@ const READY: &str = r"Local\NitroSenseCLI.Native.Ready";
 const STOP: &str = r"Local\NitroSenseCLI.Native.Stop";
 const OWNED: &str = r"Local\NitroSenseCLI.Native.P0";
 const V15: &str = r"Local\NitroSenseCLI.Native.V15.P0Memory";
+const INDEPENDENT: &str = r"Local\NitroSenseCLI.Native.IndependentFans";
 const RESTORE: &str = r"Local\NitroSenseCLI.Native.V15.Restore";
 const BUSY: &str = r"Local\NitroSenseCLI.Native.Hardware";
 
@@ -146,6 +147,15 @@ pub fn supports_v15() -> bool {
 }
 fn supports(name: &str) -> bool {
     running() && !active(STOP) && active(name)
+}
+pub fn check_fan_support(targets: [crate::fan::Target; 2]) -> AppResult<()> {
+    if targets.contains(&crate::fan::Target::Auto) && !supports(INDEPENDENT) {
+        return Err(
+            "Atualize o monitor de energia. Execute nitrosense power stop e tente novamente."
+                .into(),
+        );
+    }
+    Ok(())
 }
 pub fn ensure_v15() -> AppResult<()> {
     ensure()?;
@@ -302,6 +312,7 @@ pub fn worker() -> AppResult<()> {
     let owned = Handle::event(OWNED)?;
     let v15 = Handle::event(V15)?;
     let restore = Handle::event(RESTORE)?;
+    let independent = Handle::event(INDEPENDENT)?;
     let basic = hardware::model::basic_model().is_some();
     let change = Handle::event("")?;
     let resume = Handle::event("")?;
@@ -330,6 +341,7 @@ pub fn worker() -> AppResult<()> {
     let result = (|| {
         v15.signal(true)?;
         restore.signal(basic)?;
+        independent.signal(true)?;
         ready.signal(true)?;
         loop {
             let event = unsafe { WaitForMultipleObjects(3, events.as_ptr(), 0, u32::MAX) };
@@ -379,6 +391,7 @@ pub fn worker() -> AppResult<()> {
         PowerUnregisterSuspendResumeNotification(wake_reg);
     }
     ready.signal(false)?;
+    independent.signal(false)?;
     restore.signal(false)?;
     v15.signal(false)?;
     result
