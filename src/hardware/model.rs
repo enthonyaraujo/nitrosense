@@ -317,6 +317,11 @@ fn classify(mut report: Value, id: Option<&Identity>) -> Value {
     report
 }
 
+#[cfg(feature = "gui")]
+pub(crate) fn still_matches(report: &Value) -> bool {
+    Identity::read().is_ok_and(|id| id.profile().is_none() && v15_check(report, &id).is_ok())
+}
+
 pub fn detect() -> AppResult<Value> {
     let report = service::inventory()?;
     if !report.is_object() {

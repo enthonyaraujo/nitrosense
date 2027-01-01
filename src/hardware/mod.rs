@@ -15,6 +15,46 @@ use winapi::um::{
 };
 use wmi::{Input, Wmi};
 
+/// Interactive callers own the two delayed readbacks. CLI and restore
+/// operations keep the session locked through both confirmations.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Verification {
+    Blocking,
+    #[cfg(any(feature = "gui", test))]
+    Interactive,
+}
+
+impl Verification {
+    pub(crate) fn confirm(
+        self,
+        wait: impl Fn(Duration),
+        mut matches: impl FnMut(bool) -> AppResult<bool>,
+        error: &str,
+    ) -> AppResult<()> {
+        match self {
+            Self::Blocking => {
+                for ms in [500, 2500] {
+                    wait(Duration::from_millis(ms));
+                    if !matches(ms == 2500)? {
+                        return Err(error.into());
+                    }
+                }
+                Ok(())
+            }
+            #[cfg(any(feature = "gui", test))]
+            Self::Interactive => {
+                for ms in [100, 150, 250] {
+                    wait(Duration::from_millis(ms));
+                    if matches(false)? {
+                        return Ok(());
+                    }
+                }
+                Err(error.into())
+            }
+        }
+    }
+}
+
 fn bios(name: &str) -> AppResult<String> {
     let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
     let mut buf = [0u16; 128];
@@ -439,6 +479,37 @@ impl Acer for Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interactive_wait_retries_only_unconfirmed_reads() {
+        use std::cell::Cell;
+        for (success_at, expected_ms) in [(1, 100), (2, 250), (3, 500), (4, 500)] {
+            let elapsed = Cell::new(Duration::ZERO);
+            let mut attempts = 0;
+            let result = Verification::Interactive.confirm(
+                |d| elapsed.set(elapsed.get() + d),
+                |last| {
+                    assert!(!last);
+                    attempts += 1;
+                    Ok(attempts == success_at)
+                },
+                "timeout",
+            );
+            assert_eq!(result.is_ok(), success_at <= 3);
+            assert_eq!(elapsed.get(), Duration::from_millis(expected_ms));
+        }
+        let mut reads = 0;
+        let result = Verification::Interactive.confirm(
+            |_| {},
+            |_| {
+                reads += 1;
+                Err("power changed".into())
+            },
+            "timeout",
+        );
+        assert_eq!(reads, 1);
+        assert_eq!(result.unwrap_err(), "power changed");
+    }
+
     #[test]
     fn fan_bits_are_direction_specific() {
         for (mode, input, output) in [

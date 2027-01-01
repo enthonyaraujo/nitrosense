@@ -8,6 +8,7 @@ fn tr<'a>(en: &'a str, pt: &'a str) -> &'a str {
         en
     }
 }
+use crate::v15::dashboard::Dashboard;
 mod draw;
 mod settings;
 use super::{control, dashboard_action, device, model, Action, AppResult, Session, Setting};
@@ -35,15 +36,67 @@ struct Sample {
     settings: Option<Value>,
 }
 
-fn read(settings: bool) -> AppResult<Sample> {
+enum Update {
+    Panel(Sample),
+    Device(Value),
+    Fan(String),
+    Verified,
+}
+
+type Reading = (AppResult<Update>, Option<String>);
+
+fn run_job(hw: &mut Dashboard, action: Option<Action>, config: bool, verify: bool) -> Reading {
+    if verify {
+        return match hw.verify_due() {
+            Ok(()) => (Ok(Update::Verified), None),
+            Err(e) => (read(hw, true).map(Update::Panel), Some(e)),
+        };
+    }
+    let mut notice = None;
+    if let Some(a) = action {
+        let result = match &a {
+            Action::Device(key, op) if model::basic_model().is_some() => match hw.device(key, op) {
+                Ok(row) => return (Ok(Update::Device(row)), None),
+                Err(e) => Err(e),
+            },
+            Action::Change(Setting::Fan, target) if model::basic_model().is_some() => {
+                match hw.fan(target) {
+                    Ok(()) => return (Ok(Update::Fan(target.clone())), None),
+                    Err(e) => Err(e),
+                }
+            }
+            _ => dashboard_action(&a).map(|v| {
+                if matches!(a, Action::Custom(_)) {
+                    hw.cancel_fan();
+                }
+                if !matches!(a, Action::Device(..)) {
+                    notice = Some(crate::render(&a, &v));
+                }
+            }),
+        };
+        if let Err(e) = result {
+            notice = Some(e);
+        }
+    }
+    (read(hw, config).map(Update::Panel), notice)
+}
+
+fn read(hw: &mut Dashboard, settings: bool) -> AppResult<Sample> {
+    let mut options = None;
     let (name, mut state, rpm) = if let Some(name) = model::basic_model() {
-        let mut v = crate::v15::check()?;
+        let mut v = hw.read(settings)?;
+        if settings {
+            options = Some(v["deviceSettings"].take());
+        }
         let speeds = v["rpm"].take();
         (name, v, speeds)
     } else {
         let name = model::require_profile()?.model;
         let mut session = Session::open()?;
         let v = control::status(&mut session)?;
+        if settings {
+            options = Some(device::read_all(&mut session, None));
+        }
         let speeds = control::rpm(&mut session).unwrap_or_default();
         (name, v, speeds)
     };
@@ -58,7 +111,7 @@ fn read(settings: bool) -> AppResult<Sample> {
         model: name.into(),
         state,
         rpm,
-        settings: settings.then(device::settings),
+        settings: options,
     })
 }
 
@@ -608,15 +661,19 @@ pub fn run(demo: bool) -> AppResult<()> {
     let exit = main_loop.clone();
     let writing = Rc::new(Cell::new(false));
     let pending = writing.clone();
+    let closing = Rc::new(Cell::new(false));
+    let requested = closing.clone();
+    let finish = window.downgrade();
     window.connect_close_request(move |_| {
         if pending.get() {
+            requested.set(true);
             return glib::Propagation::Stop;
         }
         exit.quit();
         glib::Propagation::Proceed
     });
-    type Reading = (AppResult<Sample>, Option<String>);
-    let mut job: Option<thread::JoinHandle<Reading>> = None;
+    let mut hw = Dashboard::default();
+    let mut job: Option<thread::JoinHandle<(Dashboard, Reading)>> = None;
     let mut simulated = demo.then(preview);
     let mut next = Instant::now();
     let mut refresh_settings = Instant::now();
@@ -625,16 +682,31 @@ pub fn run(demo: bool) -> AppResult<()> {
     let test_drawer = demo.then(|| drawer.test_handles());
     let timer = glib::timeout_add_local(Duration::from_millis(50), move || {
         if job.as_ref().is_some_and(|j| j.is_finished()) {
-            let (result, notice) = job.take().unwrap().join().unwrap_or_else(|_| {
+            let (worker, (result, notice)) = job.take().unwrap().join().unwrap_or_else(|_| {
                 (
-                    Err(tr("Hardware read failed", "Falha na leitura do hardware").into()),
-                    None,
+                    Dashboard::default(),
+                    (
+                        Err(tr("Hardware read failed", "Falha na leitura do hardware").into()),
+                        None,
+                    ),
                 )
             });
-            writing.set(false);
-            next = Instant::now() + Duration::from_secs(3);
+            hw = worker;
+            writing.set(hw.pending());
+            // A close request must neither drop a pending safety check nor
+            // require a second click. Keep the window open on failure.
+            if result.is_err() || notice.is_some() {
+                closing.set(false);
+            }
+            if closing.get() && !hw.pending() && queue.borrow().is_none() {
+                if let Some(window) = finish.upgrade() {
+                    window.close();
+                }
+                return glib::ControlFlow::Continue;
+            }
             match result {
                 Err(e) => {
+                    next = Instant::now() + Duration::from_secs(3);
                     editor.show(false);
                     drawer.failed(&e);
                     refresh_settings = Instant::now();
@@ -651,7 +723,37 @@ pub fn run(demo: bool) -> AppResult<()> {
                         m.update(None, None);
                     }
                 }
-                Ok(sample) => {
+                Ok(Update::Verified) => {}
+                Ok(Update::Fan(target)) => {
+                    left.set_sensitive(true);
+                    editor.running.set([false; 2]);
+                    if target == "max" {
+                        editor.show(false);
+                    }
+                    let manual = editor.open.get();
+                    active(&auto, !manual && target == "auto");
+                    active(&max, !manual && target == "max");
+                    active(&custom, manual);
+                    if manual {
+                        editor.show(true);
+                    } else {
+                        message.set_text(if target == "auto" {
+                            tr(
+                                "Firmware controls both fans.",
+                                "O firmware controla as ventoinhas da CPU e GPU.",
+                            )
+                        } else {
+                            tr("Maximum requested.", "Velocidade máxima solicitada.")
+                        });
+                    }
+                }
+                Ok(Update::Device(row)) => {
+                    left.set_sensitive(true);
+                    message.set_text("");
+                    drawer.updated(&row);
+                }
+                Ok(Update::Panel(sample)) => {
+                    next = Instant::now() + Duration::from_secs(3);
                     let Sample {
                         model,
                         state,
@@ -763,8 +865,9 @@ pub fn run(demo: bool) -> AppResult<()> {
         if job.is_none() {
             editor.flush(&queue, Instant::now());
         }
-        if job.is_none() && (Instant::now() >= next || queue.borrow().is_some()) {
-            let action = queue.take();
+        let verify = hw.due(Instant::now());
+        if job.is_none() && (verify || Instant::now() >= next || queue.borrow().is_some()) {
+            let action = if verify { None } else { queue.take() };
             let changed = action.is_some();
             if changed {
                 writing.set(true);
@@ -780,24 +883,23 @@ pub fn run(demo: bool) -> AppResult<()> {
                 Some(Action::Custom(_) | Action::Change(Setting::Fan, _))
             );
             let config = !fan_action && (changed || Instant::now() >= refresh_settings);
-            if config {
+            if config && !verify && !matches!(action, Some(Action::Device(..))) {
                 refresh_settings = Instant::now() + Duration::from_secs(30);
             }
+            let mut worker = std::mem::take(&mut hw);
             if let Some(sample) = &mut simulated {
                 if let Some(a) = action {
                     sample.simulate(a);
                 }
                 let snapshot = sample.clone();
-                job = Some(thread::spawn(move || (Ok(snapshot), None)));
+                job = Some(thread::spawn(move || {
+                    (worker, (Ok(Update::Panel(snapshot)), None))
+                }));
                 return glib::ControlFlow::Continue;
             }
             job = Some(thread::spawn(move || {
-                let notice = action.and_then(|a| match dashboard_action(&a) {
-                    Ok(_) if matches!(a, Action::Device(..)) => None,
-                    Ok(v) => Some(crate::render(&a, &v)),
-                    Err(e) => Some(e),
-                });
-                (read(config), notice)
+                let result = run_job(&mut worker, action, config, verify);
+                (worker, result)
             }));
         }
         glib::ControlFlow::Continue
@@ -930,8 +1032,18 @@ mod tests {
             &content,
             &Queue::default(),
         );
-        let (gear, panel, _) = drawer.test_handles();
+        let (gear, panel, battery) = drawer.test_handles();
         gear.emit_clicked();
+        drawer.refresh(
+            &json!({"battery-limit":{"enabled":false},"usb-charging":{"enabled":false}}),
+            false,
+            None,
+        );
+        drawer.begin(&Action::Device("battery-limit".into(), "on".into()));
+        drawer.updated(&json!({"setting":"battery-limit","enabled":true}));
+        assert!(battery.is_sensitive() && battery.has_css_class("active"));
+        drawer.updated(&json!({"setting":"usb-charging","enabled":true}));
+        assert!(battery.is_sensitive() && battery.has_css_class("active"));
         drawer.failed("Falha simulada");
         assert!(gear.is_sensitive());
         gear.emit_clicked();

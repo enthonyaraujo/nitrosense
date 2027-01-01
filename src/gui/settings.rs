@@ -151,10 +151,17 @@ impl Drawer {
         }
     }
 
+    pub fn updated(&mut self, row: &Value) {
+        let key = crate::label(row, "setting");
+        self.refresh(&serde_json::json!({(key): row}), false, None);
+    }
+
     pub fn refresh(&mut self, values: &Value, demo: bool, error: Option<&str>) {
         self.hardware.set_sensitive(true);
         for r in &self.rows {
-            let row = &values[r.key];
+            let Some(row) = values.get(r.key) else {
+                continue;
+            };
             let enabled = row["enabled"].as_bool();
             r.enabled.set(enabled.unwrap_or_default());
             r.button.set_label(match enabled {
@@ -185,7 +192,7 @@ impl Drawer {
                 }
             }));
         } else {
-            self.feedback.set_text("");
+            self.feedback.set_text(error.unwrap_or(""));
         }
     }
 }

@@ -91,19 +91,22 @@ fn device_settings_default_to_read_only() {
 #[test]
 fn keyboard_timeout_checks_the_previous_state() {
     let mut hw = Device::new();
-    assert!(device::keyboard(&mut hw, "on", |_| {}).is_err());
+    assert!(device::keyboard(&mut hw, "on", hardware::Verification::Blocking, |_| {}).is_err());
     hw.state["backlight"] = json!(1);
     assert_eq!(
-        device::keyboard(&mut hw, "on", |_| {}).unwrap()["changed"],
+        device::keyboard(&mut hw, "on", hardware::Verification::Blocking, |_| {}).unwrap()
+            ["changed"],
         false
     );
     assert!(hw.writes.is_empty());
     assert_eq!(
-        device::keyboard(&mut hw, "off", |_| {}).unwrap()["enabled"],
+        device::keyboard(&mut hw, "off", hardware::Verification::Blocking, |_| {}).unwrap()
+            ["enabled"],
         false
     );
     assert_eq!(
-        device::keyboard(&mut hw, "on", |_| {}).unwrap()["timeoutSeconds"],
+        device::keyboard(&mut hw, "on", hardware::Verification::Blocking, |_| {}).unwrap()
+            ["timeoutSeconds"],
         30
     );
     assert_eq!(

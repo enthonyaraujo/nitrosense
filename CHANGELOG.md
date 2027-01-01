@@ -1,5 +1,23 @@
 # Histórico de versões
 
+## 0.7.0 — Resposta mais rápida dos controles no Nitro V 15
+
+### Novidades
+
+- No perfil V15 básico, a interface gráfica atualiza o limite de carga, o temporizador do teclado, a carga USB e os botões globais **Automático** e **Máximo** assim que o firmware confirma o ajuste.
+- Duas verificações adicionais continuam em segundo plano. Se o ajuste não se mantiver, a interface relê o estado do hardware e informa o erro. Uma nova escolha substitui a verificação pendente do mesmo controle.
+- O aplicativo reutiliza a identificação do hardware por até 30 segundos e antecipa sua renovação. As leituras de temperatura, rotação e alimentação continuam vindo do notebook.
+
+No ANV15-51 com BIOS V1.62, a mediana do tempo até a resposta ficar disponível para a interface caiu de 13,24 s para 314 ms em oito ações. Os tempos variam conforme a máquina e a carga do sistema. Veja as [medições e condições do teste](https://github.com/enthonyaraujo/nitrosense/blob/v0.7.0/docs/gui.md).
+
+### Downloads para Windows x64
+
+- **NitroSense-Setup.exe** — instalador gráfico. Para atualizar uma instalação existente, selecione **Atualizar ou reinstalar**.
+- **NitroSense-0.7.0-windows-x64.zip** — versão portátil. Extraia a pasta inteira e abra `NitroSense-GUI\bin\nitrosense-gui.exe`.
+- **SHA256SUMS.txt** — compare o hash do download com o resultado de `Get-FileHash` no PowerShell.
+
+Consulte a [tabela de compatibilidade](https://github.com/enthonyaraujo/nitrosense/blob/v0.7.0/README.md) para conferir os modelos e recursos disponíveis.
+
 ## 0.6.0 — Instalador gráfico e controle independente das ventoinhas
 
 ### Novidades

@@ -1,9 +1,12 @@
 // Restricted V15 backend. Only Performance needs NVML.
-use super::{behavior_word, model, supply, Input, Wmi};
+use super::{behavior_word, model, supply, Input, Verification, Wmi};
 use crate::control::{self, AppResult, Setting};
 use crate::{persist, power};
 use serde_json::{json, Value};
 use std::{thread, time::Duration};
+
+#[cfg(feature = "gui")]
+pub(crate) mod dashboard;
 
 pub(super) const INSTANCE: &str = r"ACPI\PNP0C14\APGe_0";
 
@@ -104,7 +107,14 @@ fn apply(
     target: &str,
     wait: impl Fn(Duration),
 ) -> AppResult<Value> {
-    apply_state(hw, State::read(hw)?, kind, target, wait)
+    apply_state(
+        hw,
+        State::read(hw)?,
+        kind,
+        target,
+        Verification::Blocking,
+        wait,
+    )
 }
 
 fn apply_state(
@@ -112,6 +122,7 @@ fn apply_state(
     state: State,
     kind: Setting,
     target: &str,
+    verification: Verification,
     wait: impl Fn(Duration),
 ) -> AppResult<Value> {
     if kind == Setting::Fan && target.starts_with("custom ") {
@@ -150,24 +161,27 @@ fn apply_state(
             return Err("Hardware state changed before V15 write.".into());
         }
         hw.set(method, input)?;
-        for ms in [500, 2500] {
-            wait(Duration::from_millis(ms));
-            let current = State::read(hw)?;
-            if current.power != state.power {
-                return Err("Power changed after V15 write. Recheck status.".into());
-            }
-            let actual = if kind == Setting::Mode {
-                current.mode
-            } else {
-                current.fan
-            };
-            if actual != code {
-                return Err("V15 change not confirmed. Recheck status.".into());
-            }
-            if ms == 2500 && kind == Setting::Fan && code == 1 && current.rpm.contains(&0) {
-                return Err("Maximum requested but a fan reports zero RPM. Check cooling.".into());
-            }
-        }
+        verification.confirm(
+            wait,
+            |last| {
+                let current = State::read(hw)?;
+                if current.power != state.power {
+                    return Err("Power changed after V15 write. Recheck status.".into());
+                }
+                let actual = if kind == Setting::Mode {
+                    current.mode
+                } else {
+                    current.fan
+                };
+                if last && kind == Setting::Fan && code == 1 && current.rpm.contains(&0) {
+                    return Err(
+                        "Maximum requested but a fan reports zero RPM. Check cooling.".into(),
+                    );
+                }
+                Ok(actual == code)
+            },
+            "V15 change not confirmed. Recheck status.",
+        )?;
     }
     Ok(
         json!({"changed":previous!=code,"setting":kind.key(),"previous":kind.name(previous),
@@ -183,7 +197,10 @@ pub(crate) fn with_checked_session(
 }
 
 fn open_checked() -> AppResult<(super::Session, Value)> {
-    let report = model::detect()?;
+    open_report(model::detect()?)
+}
+
+fn open_report(report: Value) -> AppResult<(super::Session, Value)> {
     if report["v15"]["metadataMatch"] != true {
         return Err(format!(
             "V15: {}. Run 'nitrosense detect' in an administrator terminal.",
@@ -221,33 +238,38 @@ pub fn diagnostics() -> AppResult<Value> {
 }
 
 fn probe(include_settings: bool) -> AppResult<Value> {
-    with_device(|session, report| {
-        let state = State::read(&session.wmi)?;
-        let mut result = state.status();
-        result["performanceTarget"] = report["performanceTarget"].clone();
-        let probe = super::Gpu::open(session.model).and_then(|gpu| {
-            if report["performanceTarget"]["pci"] != gpu.pci {
-                return Err("NVML and Windows disagree about the GPU.".into());
-            }
-            gpu.sample()?.attach(&mut result);
-            gpu.preflight()
-        });
-        if let Err(e) = &probe {
-            result["gpuError"] = json!(e);
+    with_device(|session, report| panel(session, report, include_settings))
+}
+
+pub(crate) fn panel(
+    session: &mut super::Session,
+    report: &Value,
+    include_settings: bool,
+) -> AppResult<Value> {
+    let state = State::read(&session.wmi)?;
+    let mut result = state.status();
+    result["performanceTarget"] = report["performanceTarget"].clone();
+    let probe = super::Gpu::open(session.model).and_then(|gpu| {
+        if report["performanceTarget"]["pci"] != gpu.pci {
+            return Err("NVML and Windows disagree about the GPU.".into());
         }
-        result["controlProfile"] = report["access"].clone();
-        if include_settings {
-            result["deviceSettings"] = crate::device::read_all(session, Some(report));
-        }
-        result["basicModes"] = json!(control::MODES
-            .iter()
-            .filter_map(|&(code, name)| {
-                ((code != 4 || probe.is_ok()) && control::available(state.power, code))
-                    .then_some(name)
-            })
-            .collect::<Vec<_>>());
-        Ok(result)
-    })
+        gpu.sample()?.attach(&mut result);
+        gpu.preflight()
+    });
+    if let Err(e) = &probe {
+        result["gpuError"] = json!(e);
+    }
+    result["controlProfile"] = report["access"].clone();
+    if include_settings {
+        result["deviceSettings"] = crate::device::read_all(session, Some(report));
+    }
+    result["basicModes"] = json!(control::MODES
+        .iter()
+        .filter_map(|&(code, name)| {
+            ((code != 4 || probe.is_ok()) && control::available(state.power, code)).then_some(name)
+        })
+        .collect::<Vec<_>>());
+    Ok(result)
 }
 
 // Reuse the RPM tuner without giving it access to the full profile or its
@@ -390,7 +412,14 @@ fn set_checked(
         check_source(&session.wmi, source)?;
         control::change(session, kind, target, thread::sleep)?
     } else {
-        apply_state(&session.wmi, state, kind, target, thread::sleep)?
+        apply_state(
+            &session.wmi,
+            state,
+            kind,
+            target,
+            Verification::Blocking,
+            thread::sleep,
+        )?
     };
     check_source(&session.wmi, source)?;
     Ok(result)

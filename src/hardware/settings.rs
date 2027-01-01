@@ -1,4 +1,4 @@
-use super::{wmi::Input::*, Session};
+use super::{wmi::Input::*, Session, Verification};
 use crate::control::AppResult;
 use serde_json::{json, Value};
 use std::{thread, time::Duration};
@@ -139,12 +139,13 @@ impl Session {
             }
         }
     }
-    pub fn device(&self, key: &str, op: &str) -> AppResult<Value> {
+    pub fn device(&self, key: &str, op: &str, verification: Verification) -> AppResult<Value> {
         change_option(
             key,
             op,
             || self.option(key),
             |state, on| self.write_option(state, on),
+            verification,
             thread::sleep,
         )
     }
@@ -155,6 +156,7 @@ fn change_option(
     op: &str,
     mut read: impl FnMut() -> AppResult<OptionState>,
     write: impl FnOnce(OptionState, bool) -> AppResult<()>,
+    verification: Verification,
     wait: impl Fn(Duration),
 ) -> AppResult<Value> {
     let before = read()?;
@@ -171,20 +173,21 @@ fn change_option(
             return Err(format!("{key} changed before write."));
         }
         write(before, enabled)?;
-        for ms in [500, 2500] {
-            wait(Duration::from_millis(ms));
-            let after = read()?;
-            if after.enabled() != enabled {
-                return Err(format!("{key} change not confirmed."));
-            }
-            if let (OptionState::Usb { cutoff: a, .. }, OptionState::Usb { cutoff: b, .. }) =
-                (before, after)
-            {
-                if a != b {
-                    return Err("USB cutoff changed unexpectedly.".into());
+        verification.confirm(
+            wait,
+            |_| {
+                let after = read()?;
+                if let (OptionState::Usb { cutoff: a, .. }, OptionState::Usb { cutoff: b, .. }) =
+                    (before, after)
+                {
+                    if a != b {
+                        return Err("USB cutoff changed unexpectedly.".into());
+                    }
                 }
-            }
-        }
+                Ok(after.enabled() == enabled)
+            },
+            &format!("{key} change not confirmed."),
+        )?;
     }
     let mut row = json!({"setting":key,"enabled":enabled,"changed":changed,"writable":before.check_write().is_ok()});
     match before {
@@ -243,10 +246,26 @@ mod tests {
         ] {
             let before = state.unwrap();
             assert_eq!(
-                change_option("option", "off", || Ok(before), never, |_| {}).unwrap()["changed"],
+                change_option(
+                    "option",
+                    "off",
+                    || Ok(before),
+                    never,
+                    Verification::Blocking,
+                    |_| {}
+                )
+                .unwrap()["changed"],
                 false
             );
-            assert!(change_option("option", "on", || Ok(before), never, |_| {}).is_err());
+            assert!(change_option(
+                "option",
+                "on",
+                || Ok(before),
+                never,
+                Verification::Blocking,
+                |_| {}
+            )
+            .is_err());
         }
         let mut changed = [battery(3, &[0, 0]), battery(3, &[0, 1])].into_iter();
         assert!(change_option(
@@ -254,6 +273,7 @@ mod tests {
             "on",
             || changed.next().unwrap(),
             never,
+            Verification::Blocking,
             |_| {}
         )
         .is_err());
@@ -283,6 +303,7 @@ mod tests {
                         wrote = true;
                         Ok(())
                     },
+                    Verification::Blocking,
                     |_| {},
                 );
                 assert!(wrote && reads.next().is_none());

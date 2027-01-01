@@ -1,5 +1,5 @@
 use crate::control::{Acer, AppResult};
-use crate::hardware::{model, v15, Session};
+use crate::hardware::{model, v15, Session, Verification};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -16,7 +16,12 @@ fn read_timeout(hw: &mut impl Acer) -> AppResult<bool> {
     Err("Unknown keyboard timeout state.".into())
 }
 
-pub(crate) fn keyboard(hw: &mut impl Acer, op: &str, wait: impl Fn(Duration)) -> AppResult<Value> {
+pub(crate) fn keyboard(
+    hw: &mut impl Acer,
+    op: &str,
+    verification: Verification,
+    wait: impl Fn(Duration),
+) -> AppResult<Value> {
     if !matches!(op, "on" | "off" | "status") {
         return Err("Invalid backlight action.".into());
     }
@@ -25,13 +30,14 @@ pub(crate) fn keyboard(hw: &mut impl Acer, op: &str, wait: impl Fn(Duration)) ->
     let changed = op != "status" && enabled != wanted;
     if changed {
         hw.call("set-backlight", json!(u8::from(wanted)))?;
-        for ms in [500, 2500] {
-            wait(Duration::from_millis(ms));
-            enabled = read_timeout(hw)?;
-            if enabled != wanted {
-                return Err("Keyboard timeout change not confirmed by Acer.".into());
-            }
-        }
+        verification.confirm(
+            wait,
+            |_| {
+                enabled = read_timeout(hw)?;
+                Ok(enabled == wanted)
+            },
+            "Keyboard timeout change not confirmed by Acer.",
+        )?;
     }
     Ok(
         json!({"setting":"backlight-timeout","enabled":enabled,"changed":changed,"writable":true,
@@ -65,13 +71,23 @@ fn with_session(
 }
 
 fn run(hw: &mut Session, report: Option<&Value>, key: &str, op: &str) -> AppResult<Value> {
+    run_verified(hw, report, key, op, Verification::Blocking)
+}
+
+pub(crate) fn run_verified(
+    hw: &mut Session,
+    report: Option<&Value>,
+    key: &str,
+    op: &str,
+    verification: Verification,
+) -> AppResult<Value> {
     if let Some(report) = report {
         require_interface(report, key)?;
     }
     if key == "backlight-timeout" {
-        keyboard(hw, op, std::thread::sleep)
+        keyboard(hw, op, verification, std::thread::sleep)
     } else {
-        hw.device(key, op)
+        hw.device(key, op, verification)
     }
 }
 
