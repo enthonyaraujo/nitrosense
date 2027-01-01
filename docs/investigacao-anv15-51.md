@@ -1,8 +1,24 @@
 # Independência do NitroSense no ANV15-51
 
+## Validação física com Windows recém-formatado e BIOS V1.62
+
+Em 01/01/2027, o usuário confirmou que o NitroSense funcionou normalmente no Acer Nitro ANV15-51 com os sete serviços da Acer parados e desativados. Após formatar o computador e reinstalar o Windows, instalou diretamente o aplicativo deste projeto, sem instalar o NitroSense original da Acer. O notebook usava uma GeForce RTX 3050 Laptop de 6 GB com o driver NVIDIA 621.47.
+
+O Acer Device Info e o Acer Quick Access já estavam desativados. Durante o teste, também foram interrompidos e desativados o Acer Agent Service, o Acer Care Center, o Acer Device Enabling Service V2, o Acer Lighting Service e o Acer System Monitor Service.
+
+Antes e depois de desativar os cinco serviços restantes, o diagnóstico de leitura `nitrosense v15-check --json` confirmou os mesmos resultados na tomada.
+
+- Silencioso, Equilibrado e Desempenho disponíveis, com Desempenho ativo e ajuste de +100 MHz no núcleo da GPU.
+- Leituras de temperatura e rotação das ventoinhas da CPU e da GPU disponíveis.
+- Limite de carga em 80%, temporizador da iluminação do teclado em 30 segundos e carregamento USB com o notebook desligado desativado.
+
+O usuário confirmou o funcionamento geral após os testes. Não houve registro de uma verificação específica após reiniciar o Windows com os sete serviços desativados.
+
+## Histórico da versão 0.3.0
+
 A versão 0.3.0 usa um cliente COM em Rust para WMI/ACPI e a biblioteca NVML do driver NVIDIA. O caminho padrão e a opção de compatibilidade `--wmi` dispensam o SDK e o Node.js. O software Acer permaneceu instalado durante os testes.
 
-## Resultado da migração
+### Resultado da migração
 
 - Executável nativo com AASSvc, AcerLightingService e ASMSvc parados e subprocessos ausentes. O comando padrão aplicou desempenho e a NVAPI confirmou +100000 kHz em P0. A repetição retornou `changed=false`. O equilibrado restaurou zero. A restauração de preferências também funcionou nesse ambiente.
 - No máximo, medimos 7486 e 7116 RPM. Para a meta de 5000 RPM nas duas ventoinhas, o CLI reportou 4922 e 4770 RPM com 60% em ambas. O automático e os percentuais originais de 49 e 50 foram restaurados.
